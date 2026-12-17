@@ -1,0 +1,101 @@
+{
+ "version": 1797526657255,
+ "density": 3,
+ "cell": {
+  "w": 119,
+  "h": 176
+ },
+ "cols": 7,
+ "walk": 6,
+ "anchor": {
+  "x": 60,
+  "y": 172
+ },
+ "dirs": [
+  "south",
+  "south-east",
+  "east",
+  "north-east",
+  "north",
+  "north-west",
+  "west",
+  "south-west"
+ ],
+ "layers": [
+  {
+   "key": "court",
+   "cat": "hair",
+   "name": "Court"
+  },
+  {
+   "key": "raie",
+   "cat": "hair",
+   "name": "Raie sur le côté"
+  },
+  {
+   "key": "longs",
+   "cat": "hair",
+   "name": "Longs"
+  },
+  {
+   "key": "queue",
+   "cat": "hair",
+   "name": "Queue de cheval"
+  },
+  {
+   "key": "frises",
+   "cat": "hair",
+   "name": "Frisés"
+  },
+  {
+   "key": "barbe",
+   "cat": "beard",
+   "name": "Barbe"
+  },
+  {
+   "key": "moustache",
+   "cat": "beard",
+   "name": "Moustache"
+  },
+  {
+   "key": "guidon",
+   "cat": "beard",
+   "name": "Guidon"
+  },
+  {
+   "key": "police",
+   "cat": "hat",
+   "name": "Casquette de police"
+  },
+  {
+   "key": "pompier",
+   "cat": "hat",
+   "name": "Casque de pompier"
+  },
+  {
+   "key": "cowboy",
+   "cat": "hat",
+   "name": "Chapeau de cowboy"
+  },
+  {
+   "key": "chantier",
+   "cat": "hat",
+   "name": "Casque de chantier"
+  },
+  {
+   "key": "chemise",
+   "cat": "top",
+   "name": "Chemise"
+  },
+  {
+   "key": "pull",
+   "cat": "top",
+   "name": "Pull"
+  },
+  {
+   "key": "robe",
+   "cat": "top",
+   "name": "Robe"
+  }
+ ]
+}

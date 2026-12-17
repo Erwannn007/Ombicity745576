@@ -1,0 +1,38 @@
+{
+  "characterId": "1e352497-5dad-4e1a-b568-213be2e2cd97",
+  "walkGroup": "22a1284d-66d7-416f-9c4b-b8c70e26727e",
+  "only": [
+    "court",
+    "raie",
+    "longs",
+    "queue",
+    "frises",
+    "barbe",
+    "moustache",
+    "guidon",
+    "police",
+    "pompier",
+    "cowboy",
+    "chantier",
+    "chemise",
+    "pull",
+    "robe"
+  ],
+  "items": {
+    "court": "24fbea3f-59d6-4e01-b3f2-bc9265e5d239",
+    "raie": "aaa8161b-c9af-4a45-ab2e-5677911ab14d",
+    "longs": "6a646032-f4ad-4a22-bf2f-1331ae707509",
+    "queue": "5cdf3d60-ea02-4a80-83a4-bf7bbc626c03",
+    "frises": "a305c642-3092-406b-a555-bf4a32e064b6",
+    "barbe": "b9cce6b4-f588-4953-8636-206e82912be8",
+    "moustache": "853f4770-5f67-4677-a58e-374e304941bd",
+    "guidon": "352f3068-d66d-4481-b207-d19ac1a0d6e4",
+    "police": "d1d18782-e32a-44b7-94aa-09acb2c7b6d0",
+    "pompier": "8ef3f5bd-0a96-4414-8957-8b6b25836bfe",
+    "cowboy": "4c29ddda-1856-4c38-8423-dd5df6546e89",
+    "chantier": "2ce8dfb3-46d6-4162-a566-d9ebeff33280",
+    "chemise": "177fa9cf-d1eb-4ea2-a605-7911bbd3e81b",
+    "pull": "94b34523-de95-4587-be59-19d3203c8ce5",
+    "robe": "6e9d1a3f-daf5-4af4-8507-4e3faccccf17"
+  }
+}

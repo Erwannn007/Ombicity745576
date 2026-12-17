@@ -1,5 +1,5 @@
 import { World, TILE, mulberry32, T, toCanvas } from './world.js';
-import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, randomConfig, DEFAULT_CONFIG, normalize } from './ombis.js';
+import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, randomConfig, DEFAULT_CONFIG, normalize, DENSITY } from './ombis.js';
 import { shadowBuffer, coinFrames } from './sprites.js';
 import { hash } from './raster.js';
 import { Creator } from './creator.js';
@@ -119,10 +119,14 @@ export class Game {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = innerWidth, H = innerHeight;
     // échelle entière : la plus petite dimension de l'écran ≈ 240 pixels de jeu
-    this.scale = Math.max(1, Math.round((Math.min(W, H) * dpr) / 240));
-    this.vw = Math.ceil((W * dpr) / this.scale);
-    this.vh = Math.ceil((H * dpr) / this.scale);
-    this.cv.width = this.vw; this.cv.height = this.vh;
+    // Les Ombis sont dessinés DENSITY fois plus fin que la ville : le canevas a DENSITY pixels par pixel de ville.
+    const D = DENSITY;
+    let s = Math.max(1, Math.round((Math.min(W, H) * dpr) / 240));
+    if (D > 1) s = Math.max(D, D * Math.round(s / D));
+    this.scale = s; this.D = D;
+    const cs = s / D; // pixels écran par pixel de canevas
+    this.cv.width = Math.ceil((W * dpr) / cs); this.cv.height = Math.ceil((H * dpr) / cs);
+    this.vw = Math.ceil(this.cv.width / D); this.vh = Math.ceil(this.cv.height / D);
     this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px';
     this.ctx.imageSmoothingEnabled = false;
     this.portrait = H > W;
@@ -300,9 +304,13 @@ export class Game {
     const sx = Math.round(isoX(e.x, e.y) - this.cam.x), sy = Math.round(isoY(e.x, e.y) - this.cam.y);
     if (alpha === 1) g.drawImage(this.shadow, sx - this.shadow.ox, sy - this.shadow.oy);
     if (alpha !== 1) g.globalAlpha = alpha;
-    const col = frameCol(e.moving, e.t);
+    const col = frameCol(e.moving, e.t), D = this.D;
     e.sheet.ensure();
-    g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H);
+    // pixels fins : on dessine la figurine 1:1 dans le canevas (sans l'agrandissement de la ville)
+    const hx = Math.round((isoX(e.x, e.y) - this.cam.x) * D), hy = Math.round((isoY(e.x, e.y) - this.cam.y) * D);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, hx - ANCHOR_X, hy - ANCHOR_Y, FRAME_W, FRAME_H);
+    g.restore();
     g.globalAlpha = 1;
   }
 
@@ -327,6 +335,8 @@ export class Game {
 
   render() {
     const g = this.ctx, W = this.world, cx = this.cam.x, cy = this.cam.y, t = this.t || 0;
+    g.setTransform(this.D, 0, 0, this.D, 0, 0);
+    g.imageSmoothingEnabled = false;
     g.fillStyle = '#10202e';
     g.fillRect(0, 0, this.vw, this.vh);
     g.drawImage(W.ground, -W.groundOX - cx, -W.groundOY - cy);
@@ -374,8 +384,9 @@ export class Game {
     const ents = [...this.npcs, this.player];
     for (const e of ents) {
       const sx = isoX(e.x, e.y) - cx, sy = isoY(e.x, e.y) - cy;
-      if (!inView(sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H)) continue;
-      list.push({ fp: [e.x - 3, e.x + 3, e.y - 3, e.y + 3], box: [sx - ANCHOR_X, sy - ANCHOR_Y, sx - ANCHOR_X + FRAME_W, sy - ANCHOR_Y + FRAME_H], draw: () => this.drawOmbi(g, e), e });
+      const ax = ANCHOR_X / this.D, ay = ANCHOR_Y / this.D, fw = FRAME_W / this.D, fh = FRAME_H / this.D;
+      if (!inView(sx - ax, sy - ay, fw, fh)) continue;
+      list.push({ fp: [e.x - 3, e.x + 3, e.y - 3, e.y + 3], box: [sx - ax, sy - ay, sx - ax + fw, sy - ay + fh], draw: () => this.drawOmbi(g, e), e });
     }
     for (const c of this.coins) {
       const sx = isoX(c.x, c.y) - cx, sy = isoY(c.x, c.y) - cy;

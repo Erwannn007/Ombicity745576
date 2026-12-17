@@ -3,7 +3,7 @@
 // Les planches sont produites par tools/pixellab/creator.mjs dans assets/ombis/.
 
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N', 'NO', 'O', 'SO'];
-export let FRAME_W = 40, FRAME_H = 48, ANCHOR_X = 20, ANCHOR_Y = 41, COLS = 7, WALK_N = 6;
+export let FRAME_W = 40, FRAME_H = 48, ANCHOR_X = 20, ANCHOR_Y = 41, COLS = 7, WALK_N = 6, DENSITY = 1;
 
 export const SKINS = ['#f7d2ad', '#f3c39a', '#e8b48a', '#d99a6c', '#b5714f', '#8a5236', '#5e3a26', '#ffe0b8'];
 export const HAIR_COLORS = ['#2a1a12', '#5a3420', '#8a5a32', '#b8803e', '#e0c060', '#f0dc98', '#1c1a24', '#8a8a92', '#e8e8ee', '#b4522a', '#d86aa0', '#4c72d0', '#46a060', '#7b4cc9'];
@@ -12,13 +12,14 @@ export const SHOE_COLORS = ['#2a2a33', '#4a2e1a', '#7a4a26', '#f4f1ea', '#c83444
 
 // Catalogue rempli au chargement : cat -> [{ key, name }]
 export const CATALOG = { hair: [], beard: [], hat: [], top: [], extra: [] };
-export const NONE = { hair: 'Chauve', beard: 'Aucune', hat: 'Aucun', top: 'T-shirt', extra: 'Aucun' };
+export const NONE = { hair: 'Chauve', beard: 'Aucune', hat: 'Aucun', top: 'Veste', extra: 'Aucun' };
 let man = null, base = null, baseZone = null;
 const layers = {}; // key -> { cat, data: ImageData, main: Uint8Array, lref }
 
+// Par défaut : le policier de l'image de référence (veste bleu marine, casquette, cheveux blonds)
 export const DEFAULT_CONFIG = {
-  skin: '#f7d2ad', hair: 'court', hairColor: '#5a3420', beard: '', beardColor: '', hat: '', hatColor: '',
-  top: 'uniforme', topColor: '', shirt: '#f4f1ea', pants: '#1f2f6e', shoes: '#2a2a33', extra: '',
+  skin: '#fdbe9c', hair: 'court', hairColor: '#e0c060', beard: '', beardColor: '', hat: 'police', hatColor: '',
+  top: '', topColor: '', shirt: '#1f2f6e', pants: '#1f2f6e', shoes: '#2a2a33', extra: '',
 };
 
 // Remet d'aplomb une config (anciennes sauvegardes, objets disparus du catalogue)
@@ -67,9 +68,20 @@ function shade(t, f, out, o) {
   out[o] = r; out[o + 1] = g; out[o + 2] = b;
 }
 
-// Zones de la base (palette fixe de la référence) : 0 garder, 1 peau, 2 t-shirt, 3 pantalon, 4 chaussures
-const ZONE_REF = [null, [247, 210, 173], [233, 231, 226], [141, 146, 156], [42, 42, 51]];
+// Zones de la base (palette fixe de la référence) : 0 garder, 1 peau, 2 veste / t-shirt, 3 pantalon, 4 chaussures
+let ZONE_REF = [null, [247, 210, 173], [233, 231, 226], [141, 146, 156], [42, 42, 51]];
+const ZONE_REF_HD = [null, [253, 190, 156], [33, 45, 83], [150, 152, 160], [27, 27, 27]];
+// Base grand format (tirée de l'image du policier) : veste bleu marine, pantalon gris, chaussures noires
+function zoneOfHD(r, g, b) {
+  const l = lum(r, g, b), mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (r >= 140 && r - b >= 50 && g - b < 60 && l > 100) return 1;   // peau (pas l'or des insignes)
+  if (b > r + 15 && b >= g && b >= 30) return 2;                    // veste (et chemise bleue)
+  if (b - r >= 6 && b - r <= 12 && g - r >= 1 && g - r <= 3 && l >= 60) return 3;
+  if (mx - mn <= 6 && l >= 12 && l < 66) return 4;                  // chaussures, étui
+  return 0;
+}
 function zoneOf(r, g, b) {
+  if (DENSITY > 1) return zoneOfHD(r, g, b);
   const l = lum(r, g, b);
   if (r - g > 60 && l < 120) return 0;            // bouche
   if (r - b > 25 && l > 110) return 1;            // peau
@@ -109,13 +121,14 @@ function analyse(d) {
   return { main, lref: cnt ? sum / cnt : 128 };
 }
 
-export async function loadOmbis(root = 'assets/ombis/') {
+export async function loadOmbis(root = 'assets/ombis-hd/') {
   try {
     const r = await fetch(root + 'manifest.json', { cache: 'no-cache' });
     if (!r.ok) throw new Error(r.status);
     man = await r.json();
   } catch (e) { console.warn('Ombis PixelLab absents', e); return false; }
-  FRAME_W = man.cell.w; FRAME_H = man.cell.h; ANCHOR_X = Math.round(man.anchor.x); ANCHOR_Y = man.anchor.y; COLS = man.cols; WALK_N = man.walk;
+  FRAME_W = man.cell.w; FRAME_H = man.cell.h; ANCHOR_X = Math.round(man.anchor.x); ANCHOR_Y = man.anchor.y; COLS = man.cols; WALK_N = man.walk; DENSITY = man.density || 1;
+  if (DENSITY > 1) ZONE_REF = ZONE_REF_HD;
   const v = '?v=' + man.version;
   const imgs = await Promise.all([loadImg(root + 'base.png' + v), ...man.layers.map(l => loadImg(root + l.key + '.png' + v).catch(() => null))]);
   base = imageData(imgs[0]);
@@ -140,23 +153,36 @@ function compose(cfg) {
   for (let i = 0, n = W * H; i < n; i++) {
     const p = i * 4; if (!b[p + 3]) continue;
     const z = baseZone[i];
-    if (z) { const ref = ZONE_REF[z]; shade(zc[z], lum(b[p], b[p + 1], b[p + 2]) / lum(ref[0], ref[1], ref[2]), o, p); }
+    if (z) {
+      const ref = ZONE_REF[z], lr = lum(ref[0], ref[1], ref[2]), l = lum(b[p], b[p + 1], b[p + 2]);
+      if (lr < 60) { const t = zc[z], dl = (l - lr) * 0.9; o[p] = t[0] + dl; o[p + 1] = t[1] + dl; o[p + 2] = t[2] + dl; } // ton sombre : écart additif
+      else shade(zc[z], l / lr, o, p);
+    }
     else { o[p] = b[p]; o[p + 1] = b[p + 1]; o[p + 2] = b[p + 2]; }
     o[p + 3] = b[p + 3];
   }
   const colorOf = { hair: cfg.hairColor, beard: cfg.beardColor || cfg.hairColor, hat: cfg.hatColor, top: cfg.topColor, extra: '' };
   const hat = cfg.hat && layers[cfg.hat];
+  // bas du chapeau dans chaque case : les cheveux plus hauts que le bord (sur les côtés) disparaissent aussi
+  const hatBottom = hat ? hatBottoms(hat, W, H) : null;
   for (const cat of ORDER) {
     const L = cfg[cat] && layers[cfg[cat]]; if (!L) continue;
     const d = L.data.data, col = colorOf[cat] ? rgb(colorOf[cat]) : null;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, p = i * 4; if (d[p + 3] < 128) continue;
       // sous un chapeau : les cheveux au-dessus du bord du chapeau disparaissent
-      if (cat === 'hair' && hat && hatBelow(hat, x, y, W)) continue;
+      if (cat === 'hair' && hat && (hatBelow(hat, x, y, W) || y < hatBottom[Math.floor(y / FRAME_H) * COLS + Math.floor(x / FRAME_W)] - 2 * DENSITY)) continue;
       if (col && L.main[i]) shade(col, lum(d[p], d[p + 1], d[p + 2]) / L.lref, o, p);
       else { o[p] = d[p]; o[p + 1] = d[p + 1]; o[p + 2] = d[p + 2]; }
       o[p + 3] = 255;
     }
+  }
+  return out;
+}
+function hatBottoms(hat, W, H) {
+  const d = hat.data.data, out = new Int32Array(8 * COLS).fill(-1e9);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] >= 128) {
+    const c = Math.floor(y / FRAME_H) * COLS + Math.floor(x / FRAME_W); if (y > out[c]) out[c] = y;
   }
   return out;
 }

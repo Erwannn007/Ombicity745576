@@ -12,20 +12,22 @@ jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinais
 
 ## Comment c'est fait
 - Style : suit le guide `../spritedesign-rules.md` (moteur `src/raster.js` copié tel quel, volumes droits dans `src/solids.js`).
-- Ombis : un personnage de base PixelLab (référence de face dessinée par `tools/pixellab/base-ref.mjs` aux proportions de la
-  figurine, puis 8 directions + marche) et des **calques d'équipement** PixelLab alignés au pixel (cheveux, barbes, chapeaux,
-  hauts…, liste dans `tools/pixellab/catalog.json`). `src/ombis.js` empile les calques et les recolore dans le jeu.
+- Ombis (grand format) : la base vient de l'image du policier (`tools/pixellab/base-ref-hd.png` : casquette et palette retirées
+  par inpainting PixelLab, pantalon passé en gris pour le recolorer à part), tournée en 8 directions + marche, plus 15
+  **calques d'équipement** PixelLab alignés au pixel (cheveux, barbes, chapeaux, hauts ; liste dans `creator-state-hd.json`,
+  descriptions dans `catalog.json`). `src/ombis.js` empile et recolore les calques ; le jeu dessine les Ombis 3× plus fin que
+  la ville (`density` du manifeste). Le petit format (`creator-state.json`, sans `--hd`) n'est plus chargé par le jeu.
   (`src/figure.js` = l'ancien Ombi en volumes, encore utilisé pour l'icône et `tools/preview.html`.)
 - `src/world.js` : plan de la ville ; `src/sprites.js` : sol isométrique, bâtiments, décor et véhicules en volumes.
 - Contrôle visuel : `node tools/sprites/figures.mjs` et `node tools/sprites/city.mjs` écrivent des planches PNG dans `tools/sprites/out/`.
 - `tools/pixellab/creator.mjs` : la chaîne PixelLab (identifiants dans `creator-state.json`). Pour ajouter une pièce :
-  l'écrire dans `catalog.json`, puis
+  l'écrire dans `catalog.json` (et sa clé dans `only` de `creator-state-hd.json`), puis
 
 ```bash
 export PIXELLAB_API_KEY=...                       # clé : https://pixellab.ai/account
-node tools/pixellab/creator.mjs --status          # crédits + pièces manquantes
-node tools/pixellab/creator.mjs --items           # dessine les pièces manquantes (≈ 6 générations chacune)
-node tools/pixellab/creator.mjs --dress --build   # les met sur la marche, puis écrit assets/ombis/
+node tools/pixellab/creator.mjs --hd --status     # crédits + pièces manquantes (--hd : grand format)
+node tools/pixellab/creator.mjs --hd --items      # dessine les pièces manquantes (≈ 9 générations chacune en grand)
+node tools/pixellab/creator.mjs --hd --dress --build  # les met sur la marche (≈ 20 chacune), puis écrit assets/ombis-hd/
 ```
 
 Test local : `python3 -m http.server` puis http://localhost:8000. Aperçu des figurines : `tools/preview.html`.

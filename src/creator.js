@@ -1,5 +1,5 @@
 // Atelier des Ombis : créateur de personnage (calques PixelLab), aperçu qui tourne dans les 8 directions
-import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol } from './ombis.js';
+import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol, DENSITY } from './ombis.js';
 
 // zone de vignette : 'head' (tête et chapeau) ou 'body' (buste)
 const TABS = [
@@ -22,7 +22,7 @@ const TABS = [
   { id: 'tenue', label: 'Tenue', rows: [
     { key: 'top', label: 'Haut', cat: 'top', zone: 'body' },
     { key: 'topColor', label: 'Couleur du haut', colors: CLOTH_COLORS, auto: "D'origine" },
-    { key: 'shirt', label: 'T-shirt', colors: CLOTH_COLORS },
+    { key: 'shirt', label: 'Veste', colors: CLOTH_COLORS },
     { key: 'pants', label: 'Pantalon', colors: CLOTH_COLORS },
     { key: 'shoes', label: 'Chaussures', colors: SHOE_COLORS },
   ] },
@@ -60,11 +60,11 @@ export class Creator {
   }
   set(key, v) { this.cfg = { ...this.cfg, [key]: v }; this.renderPanel(); }
   thumb(cfg, row) {
-    const W = 30, H = row.zone === 'body' ? 30 : 26;
+    const D = DENSITY, W = 30 * D, H = (row.zone === 'body' ? 30 : 26) * D;
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const sh = getSheet(cfg); sh.ensure();
     const d = row.dir || 0;
-    const sy = row.zone === 'body' ? ANCHOR_Y - 34 : ANCHOR_Y - 58;
+    const sy = ANCHOR_Y - (row.zone === 'body' ? 34 : 58) * D;
     const y0 = Math.max(0, sy), sx = ANCHOR_X - W / 2;
     cv.getContext('2d').drawImage(sh.canvas, sx, d * FRAME_H + y0, W, H, 0, y0 - sy, W, H);
     return cv;

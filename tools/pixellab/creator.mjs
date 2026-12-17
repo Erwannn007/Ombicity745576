@@ -6,6 +6,7 @@
 //   node tools/pixellab/creator.mjs --walk          # marche (squelette) sur les 8 directions si elle manque
 //   node tools/pixellab/creator.mjs --dress         # met tous les objets sur la marche
 //   node tools/pixellab/creator.mjs --build         # export + planches du jeu dans assets/ombis/ (gratuit)
+//   ajouter --hd pour le grand format (creator-state-hd.json -> assets/ombis-hd/)
 //
 // Clé : variable PIXELLAB_API_KEY. Les identifiants PixelLab sont gardés dans tools/pixellab/creator-state.json.
 import fs from 'node:fs';
@@ -17,13 +18,15 @@ import { decodePNG, encodePNG } from '../png.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
-const STATE_FILE = path.join(HERE, 'creator-state.json');
-const OUT = path.join(ROOT, 'assets/ombis');
+const HD = process.argv.includes('--hd'); // grand format (base tirée de l'image du policier)
+const STATE_FILE = path.join(HERE, HD ? 'creator-state-hd.json' : 'creator-state.json');
+const OUT = path.join(ROOT, HD ? 'assets/ombis-hd' : 'assets/ombis');
 const DIRS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
 const args = process.argv.slice(2), flag = f => args.includes(f);
 
 const state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
 const catalog = JSON.parse(fs.readFileSync(path.join(HERE, 'catalog.json'), 'utf8'));
+if (state.only) catalog.items = catalog.items.filter(i => state.only.includes(i.key));
 const C = `/characters/${state.characterId}`;
 const save = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n');
 
@@ -81,7 +84,7 @@ async function build() {
   const KEY = process.env.PIXELLAB_API_KEY;
   const r = await fetch(`https://api.pixellab.ai/v2${C}/equipment/export`, { headers: { Authorization: `Bearer ${KEY}` } });
   if (!r.ok) throw new Error('export ' + r.status);
-  const tmp = path.join(ROOT, 'tools/pixellab/.export');
+  const tmp = path.join(ROOT, 'tools/pixellab/.export' + (HD ? '-hd' : ''));
   unzipTo(Buffer.from(await r.arrayBuffer()), tmp);
   const outfit = JSON.parse(fs.readFileSync(path.join(tmp, 'outfit.json'), 'utf8'));
   const animDir = base => {
@@ -149,9 +152,9 @@ async function build() {
     writeSheet(byKey[it.key], it.key + '.png');
     layers.push({ key: it.key, cat: it.cat, name: it.name });
   }
-  const manifest = { version: Date.now(), cell: { w: W, h: H }, cols, walk: nWalk, anchor: { x: cw / 2 - x0, y: foot - y0 + 1 }, dirs: DIRS, layers };
+  const manifest = { version: Date.now(), density: HD ? 3 : 1, cell: { w: W, h: H }, cols, walk: nWalk, anchor: { x: cw / 2 - x0, y: foot - y0 + 1 }, dirs: DIRS, layers };
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1));
-  console.log(`✓ ${layers.length} calques + base, cellule ${W}×${H}, ${cols} colonnes → assets/ombis/`);
+  console.log(`✓ ${layers.length} calques + base, cellule ${W}×${H}, ${cols} colonnes → ${path.relative(ROOT, OUT)}/`);
 }
 
 function padTo(im, S) {

@@ -55,6 +55,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .swatches button { width: 30px; height: 30px; border-radius: 8px; border: 3px solid rgba(0,0,0,.35); }
 .swatches button.sel { border-color: #fff; transform: scale(1.1); }
+.swatches button.auto { background: #3a3258; color: #fff; font-size: 16px; line-height: 1; }
 .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .chips button { background: #3a3258; border: 2px solid transparent; border-radius: 10px; padding: 4px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; }
 .chips button.sel { border-color: #f2c43a; background: #5d4f8c; }

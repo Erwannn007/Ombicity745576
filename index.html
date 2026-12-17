@@ -73,6 +73,8 @@
 
 <script type="module">
 import { Game } from './src/game.js';
+import { loadOmbis } from './src/ombis.js';
+await loadOmbis();
 window.game = new Game(document.getElementById('game'));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

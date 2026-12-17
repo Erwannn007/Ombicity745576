@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// Pipeline du créateur d'Ombis avec PixelLab (système d'équipement : un calque par objet, aligné au pixel).
+//
+//   node tools/pixellab/creator.mjs --status        # état + crédits (gratuit)
+//   node tools/pixellab/creator.mjs --items         # génère les objets du catalogue qui manquent (≈ 6 générations chacun)
+//   node tools/pixellab/creator.mjs --walk          # marche (squelette) sur les 8 directions si elle manque
+//   node tools/pixellab/creator.mjs --dress         # met tous les objets sur la marche
+//   node tools/pixellab/creator.mjs --build         # export + planches du jeu dans assets/ombis/ (gratuit)
+//
+// Clé : variable PIXELLAB_API_KEY. Les identifiants PixelLab sont gardés dans tools/pixellab/creator-state.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { api, waitJob } from './pl.mjs';
+import { decodePNG, encodePNG } from '../png.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
+const STATE_FILE = path.join(HERE, 'creator-state.json');
+const OUT = path.join(ROOT, 'assets/ombis');
+const DIRS = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
+const args = process.argv.slice(2), flag = f => args.includes(f);
+
+const state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+const catalog = JSON.parse(fs.readFileSync(path.join(HERE, 'catalog.json'), 'utf8'));
+const C = `/characters/${state.characterId}`;
+const save = () => fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + '\n');
+
+async function equipment() { return api('GET', `${C}/equipment`); }
+
+async function takeAllOff() {
+  const eq = await equipment();
+  for (const it of eq.items) if (it.worn) await api('POST', `${C}/equipment/items/${it.item_id}/wear`, { worn: false });
+}
+
+async function makeItems() {
+  const only = args.filter(a => !a.startsWith('--'));
+  for (const it of catalog.items) {
+    if (state.items[it.key]) continue;
+    if (only.length && !only.includes(it.key)) continue;
+    await takeAllOff();
+    console.log(`▶ ${it.cat} « ${it.name} » (${it.slot})`);
+    const r = await api('POST', `${C}/equipment/items`, { slot: it.slot, description: it.desc, name: it.key, use_palette: false });
+    await waitJob(r.job_id, it.key);
+    state.items[it.key] = r.item_id; save();
+    console.log(`  ✓ ${r.generations} générations`);
+  }
+  await takeAllOff();
+}
+
+async function walk() {
+  const ch = await api('GET', C);
+  const a = ch.animations.find(x => x.animation_group_id === state.walkGroup);
+  const have = new Set((a?.directions || []).map(d => d.direction));
+  const missing = DIRS.filter(d => !have.has(d));
+  if (!missing.length) { console.log('marche : 8 directions déjà faites'); return; }
+  const r = await api('POST', '/animate-character', { character_id: state.characterId, template_animation_id: 'walk', animation_group_id: state.walkGroup || undefined, directions: missing });
+  state.walkGroup = r.animation_group_id; save();
+  for (const [i, j] of r.background_job_ids.entries()) await waitJob(j, `marche ${r.directions[i]}`);
+}
+
+async function dress() {
+  const ids = Object.values(state.items);
+  const est = await api('POST', `${C}/equipment/animations/${state.walkGroup}`, { item_ids: ids, estimate: true });
+  console.log('habillage de la marche :', JSON.stringify(est));
+  if (flag('--estimate')) return;
+  const r = await api('POST', `${C}/equipment/animations/${state.walkGroup}`, { item_ids: ids });
+  if (r.job_id) await waitJob(r.job_id, 'habillage');
+  else console.log(JSON.stringify(r).slice(0, 400));
+}
+
+// ---------- Export et planches ----------
+function unzipTo(zipBuf, dir) {
+  fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+  const z = path.join(dir, 'export.zip'); fs.writeFileSync(z, zipBuf);
+  execFileSync('unzip', ['-q', '-o', z, '-d', dir]); fs.rmSync(z);
+}
+
+async function build() {
+  const KEY = process.env.PIXELLAB_API_KEY;
+  const r = await fetch(`https://api.pixellab.ai/v2${C}/equipment/export`, { headers: { Authorization: `Bearer ${KEY}` } });
+  if (!r.ok) throw new Error('export ' + r.status);
+  const tmp = path.join(ROOT, 'tools/pixellab/.export');
+  unzipTo(Buffer.from(await r.arrayBuffer()), tmp);
+  const outfit = JSON.parse(fs.readFileSync(path.join(tmp, 'outfit.json'), 'utf8'));
+  const animDir = base => {
+    const d = path.join(base, 'animations');
+    if (!fs.existsSync(d)) return null;
+    const names = fs.readdirSync(d); return names.length ? path.join(d, names.find(n => /walk/i.test(n)) || names[0]) : null;
+  };
+  // Images d'une couche : [dir][frame] (frame 0 = repos, 1.. = marche)
+  const loadLayer = base => {
+    const walkD = animDir(base);
+    return DIRS.map(d => {
+      const frames = [];
+      const rp = path.join(base, 'rotations', d + '.png');
+      frames.push(fs.existsSync(rp) ? decodePNG(fs.readFileSync(rp)) : null);
+      const wd = walkD && path.join(walkD, d);
+      if (wd && fs.existsSync(wd)) for (const f of fs.readdirSync(wd).filter(f => f.endsWith('.png')).sort()) frames.push(decodePNG(fs.readFileSync(path.join(wd, f))));
+      return frames;
+    });
+  };
+  const byKey = {};
+  for (const it of outfit.items) {
+    const key = Object.entries(state.items).find(([, id]) => id === it.item_id)?.[0];
+    if (key) byKey[key] = loadLayer(path.join(tmp, it.folder));
+  }
+  const bare = loadLayer(path.join(tmp, 'bare'));
+  // Repos et marche n'ont pas le même canevas (la marche a plus de place) : on recentre tout sur le plus grand
+  const MAXS = Math.max(...[bare, ...Object.values(byKey)].flat(2).filter(Boolean).map(im => Math.max(im.w, im.h)));
+  for (const L of [bare, ...Object.values(byKey)]) for (const fr of L) fr.forEach((im, k) => { if (im && (im.w !== MAXS || im.h !== MAXS)) fr[k] = padTo(im, MAXS); });
+  const nWalk = Math.min(...bare.map(f => f.length - 1));
+  if (nWalk < 1) console.warn('⚠ pas de marche dans l\'export');
+  const cols = 1 + nWalk;
+
+  // Toutes les images ont la même taille de canevas : on cherche la boîte commune
+  const all = [bare, ...Object.values(byKey)];
+  const cw = bare[0][0].w, chh = bare[0][0].h;
+  let x0 = cw, y0 = chh, x1 = -1, y1 = -1;
+  for (const L of all) for (const fr of L) for (const im of fr.slice(0, cols)) {
+    if (!im) continue;
+    if (im.w !== cw || im.h !== chh) throw new Error(`taille différente ${im.w}x${im.h} ≠ ${cw}x${chh}`);
+    for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) if (im.data[(y * im.w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const W = x1 - x0 + 1, H = y1 - y0 + 1;
+  // Pied : bas des pieds de la base au repos, face sud, centre horizontal du canevas
+  const s0 = bare[0][0]; let foot = 0;
+  for (let y = 0; y < s0.h; y++) for (let x = 0; x < s0.w; x++) if (s0.data[(y * s0.w + x) * 4 + 3] > 0) foot = y;
+
+  fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+  const writeSheet = (L, file, pick) => {
+    const buf = new Uint8ClampedArray(W * cols * H * 8 * 4);
+    L.forEach((fr, di) => { for (let c = 0; c < cols; c++) { const im = fr[c]; if (!im) continue;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const s = ((y + y0) * im.w + x + x0) * 4; if (!im.data[s + 3]) continue;
+        if (pick && !pick(im.data, s, x + x0, y + y0)) continue;
+        const d = ((di * H + y) * W * cols + c * W + x) * 4;
+        buf[d] = im.data[s]; buf[d + 1] = im.data[s + 1]; buf[d + 2] = im.data[s + 2]; buf[d + 3] = im.data[s + 3];
+      } } });
+    fs.writeFileSync(path.join(OUT, file), encodePNG(buf, W * cols, H * 8));
+  };
+  writeSheet(bare, 'base.png');
+  const layers = [];
+  for (const it of catalog.items) {
+    if (!byKey[it.key]) continue;
+    // nettoyage : retire les petits îlots (≤ 2 px) laissés par la découpe
+    for (const fr of byKey[it.key]) for (const im of fr) if (im) despeckle(im);
+    writeSheet(byKey[it.key], it.key + '.png');
+    layers.push({ key: it.key, cat: it.cat, name: it.name });
+  }
+  const manifest = { version: Date.now(), cell: { w: W, h: H }, cols, walk: nWalk, anchor: { x: cw / 2 - x0, y: foot - y0 + 1 }, dirs: DIRS, layers };
+  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1));
+  console.log(`✓ ${layers.length} calques + base, cellule ${W}×${H}, ${cols} colonnes → assets/ombis/`);
+}
+
+function padTo(im, S) {
+  const ox = (S - im.w) >> 1, oy = (S - im.h) >> 1, data = new Uint8ClampedArray(S * S * 4);
+  for (let y = 0; y < im.h; y++) data.set(im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4), ((y + oy) * S + ox) * 4);
+  return { w: S, h: S, data };
+}
+
+function despeckle(im) {
+  const { w, h, data } = im, seen = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || !data[i * 4 + 3]) continue;
+    const st = [i], blob = []; seen[i] = 1;
+    while (st.length) { const p = st.pop(); blob.push(p); const x = p % w, y = p / w | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const q = ny * w + nx; if (!seen[q] && data[q * 4 + 3]) { seen[q] = 1; st.push(q); } } }
+    if (blob.length <= 2) for (const p of blob) data[p * 4 + 3] = 0;
+  }
+}
+
+if (flag('--status')) {
+  console.log(JSON.stringify(await api('GET', '/balance')));
+  const eq = await equipment();
+  console.log(eq.items.map(i => `${i.name}:${i.status}${i.worn ? '*' : ''}`).join(' '));
+  console.log('animations :', eq.animations?.length, 'manquants :', catalog.items.filter(i => !state.items[i.key]).map(i => i.key).join(' '));
+}
+if (flag('--items')) await makeItems();
+if (flag('--walk')) await walk();
+if (flag('--dress')) await dress();
+if (flag('--build')) await build();

@@ -1,9 +1,8 @@
 import { World, TILE, mulberry32, T, toCanvas } from './world.js';
-import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, randomConfig, DEFAULT_CONFIG } from './figure.js';
+import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, randomConfig, DEFAULT_CONFIG, normalize } from './ombis.js';
 import { shadowBuffer, coinFrames } from './sprites.js';
 import { hash } from './raster.js';
 import { Creator } from './creator.js';
-import { loadPixelLab, pixelLabFrame } from './pixellab.js';
 import { Input } from './input.js';
 
 const SAVE_KEY = 'ombicity-save-v1';
@@ -92,7 +91,6 @@ export class Game {
     this.resize();
     addEventListener('resize', () => this.resize());
     this.last = performance.now();
-    loadPixelLab().then(n => { if (n) this.toast(`${n} sprites PixelLab chargés`); });
     requestAnimationFrame(t => this.loop(t));
     const Q2 = new URLSearchParams(location.search);
     if (Q2.get('ui') === 'creator') this.creator.open(this.player.cfg, () => {});
@@ -104,6 +102,7 @@ export class Game {
     try { this.save = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { this.save = null; }
     if (!this.save) this.save = { player: { ...DEFAULT_CONFIG }, collection: [], coins: 0, coinsTaken: [], talked: [] };
     this.save.collection ||= []; this.save.coinsTaken ||= []; this.save.talked ||= [];
+    this.save.player = normalize(this.save.player); for (const c of this.save.collection) c.cfg = normalize(c.cfg);
   }
   persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(this.save)); this.updateHud(); }
 
@@ -165,7 +164,7 @@ export class Game {
       card.className = 'card';
       const cv = document.createElement('canvas');
       cv.width = FRAME_W; cv.height = FRAME_H;
-      const sheet = getSheet(it.cfg); sheet.ensure(0, 0);
+      const sheet = getSheet(it.cfg); sheet.ensure();
       cv.getContext('2d').drawImage(sheet.canvas, 0, 0, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
       card.appendChild(cv);
       const lbl = document.createElement('div'); lbl.textContent = it.name; card.appendChild(lbl);
@@ -300,14 +299,10 @@ export class Game {
   drawOmbi(g, e, alpha = 1) {
     const sx = Math.round(isoX(e.x, e.y) - this.cam.x), sy = Math.round(isoY(e.x, e.y) - this.cam.y);
     if (alpha === 1) g.drawImage(this.shadow, sx - this.shadow.ox, sy - this.shadow.oy);
-    const pl = pixelLabFrame(e.cfg, e.dir, e.moving ? 'walk' : 'idle', e.t);
     if (alpha !== 1) g.globalAlpha = alpha;
-    if (pl) g.drawImage(pl.img, pl.sx, pl.sy, pl.w, pl.h, sx - pl.ax, sy - pl.ay, pl.w, pl.h);
-    else {
-      const col = frameCol(e.moving, e.t);
-      e.sheet.ensure(e.dir, col);
-      g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H);
-    }
+    const col = frameCol(e.moving, e.t);
+    e.sheet.ensure();
+    g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H);
     g.globalAlpha = 1;
   }
 

@@ -1,26 +1,29 @@
-// Atelier des Ombis : créateur de personnage avec aperçu qui tourne dans les 8 directions
-import { pixelLabModels } from './pixellab.js';
-import { HAIRS, BEARDS, HATS, FACES, TOPS, SKINS, HAIR_COLORS, CLOTH_COLORS, getSheet, randomConfig, FRAME_W, FRAME_H, DIRS, SHOE_COLORS, frameCol } from './figure.js';
+// Atelier des Ombis : créateur de personnage (calques PixelLab), aperçu qui tourne dans les 8 directions
+import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol } from './ombis.js';
 
+// zone de vignette : 'head' (tête et chapeau) ou 'body' (buste)
 const TABS = [
   { id: 'tete', label: 'Tête', rows: [
     { key: 'skin', label: 'Peau', colors: SKINS },
-    { key: 'face', label: 'Visage', opts: FACES },
+    { key: 'extra', label: 'Accessoire', cat: 'extra', zone: 'head' },
   ] },
   { id: 'cheveux', label: 'Cheveux', rows: [
-    { key: 'hair', label: 'Coiffure', opts: HAIRS },
+    { key: 'hair', label: 'Coiffure', cat: 'hair', zone: 'head', dir: 1 },
     { key: 'hairColor', label: 'Couleur', colors: HAIR_COLORS },
-    { key: 'beard', label: 'Barbe', opts: BEARDS },
+  ] },
+  { id: 'barbe', label: 'Barbe', rows: [
+    { key: 'beard', label: 'Barbe', cat: 'beard', zone: 'head' },
+    { key: 'beardColor', label: 'Couleur', colors: HAIR_COLORS, auto: 'Comme les cheveux' },
   ] },
   { id: 'chapeau', label: 'Chapeau', rows: [
-    { key: 'hat', label: 'Chapeau', opts: HATS },
-    { key: 'hatColor', label: 'Couleur', colors: CLOTH_COLORS },
+    { key: 'hat', label: 'Chapeau', cat: 'hat', zone: 'head' },
+    { key: 'hatColor', label: 'Couleur', colors: CLOTH_COLORS, auto: "D'origine" },
   ] },
   { id: 'tenue', label: 'Tenue', rows: [
-    { key: 'top', label: 'Haut', opts: TOPS },
-    { key: 'shirt', label: 'Couleur haut', colors: CLOTH_COLORS },
-    { key: 'detail', label: 'Détail', colors: CLOTH_COLORS },
-    { key: 'pants', label: 'Bas', colors: CLOTH_COLORS },
+    { key: 'top', label: 'Haut', cat: 'top', zone: 'body' },
+    { key: 'topColor', label: 'Couleur du haut', colors: CLOTH_COLORS, auto: "D'origine" },
+    { key: 'shirt', label: 'T-shirt', colors: CLOTH_COLORS },
+    { key: 'pants', label: 'Pantalon', colors: CLOTH_COLORS },
     { key: 'shoes', label: 'Chaussures', colors: SHOE_COLORS },
   ] },
 ];
@@ -31,7 +34,6 @@ export class Creator {
     this.el = document.getElementById('creator');
     this.preview = this.el.querySelector('canvas');
     this.pctx = this.preview.getContext('2d');
-    this.preview.width = FRAME_W; this.preview.height = FRAME_H;
     this.isOpen = false;
     this.tab = 'cheveux';
     this.dir = 0; this.walk = false; this.t = 0; this.autoRot = true;
@@ -48,7 +50,7 @@ export class Creator {
     };
   }
   open(cfg, cb) {
-    this.cfg = { ...cfg }; this.cb = cb; this.isOpen = true; this.game.paused = true;
+    this.cfg = normalize(cfg); this.cb = cb; this.isOpen = true; this.game.paused = true;
     this.el.classList.add('on');
     this.renderPanel();
   }
@@ -56,76 +58,60 @@ export class Creator {
     this.el.classList.remove('on'); this.isOpen = false; this.game.paused = false;
     if (ok && this.cb) this.cb({ ...this.cfg });
   }
+  set(key, v) { this.cfg = { ...this.cfg, [key]: v }; this.renderPanel(); }
+  thumb(cfg, row) {
+    const W = 30, H = row.zone === 'body' ? 30 : 26;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const sh = getSheet(cfg); sh.ensure();
+    const d = row.dir || 0;
+    const sy = row.zone === 'body' ? ANCHOR_Y - 34 : ANCHOR_Y - 58;
+    const y0 = Math.max(0, sy), sx = ANCHOR_X - W / 2;
+    cv.getContext('2d').drawImage(sh.canvas, sx, d * FRAME_H + y0, W, H, 0, y0 - sy, W, H);
+    return cv;
+  }
   renderPanel() {
     const tabs = this.el.querySelector('.tabs');
     tabs.innerHTML = '';
-    const tabsList = Object.keys(pixelLabModels).length ? [...TABS, { id: 'pixellab', label: 'PixelLab', rows: [] }] : TABS;
-    for (const t of tabsList) {
+    for (const t of TABS) {
       const b = document.createElement('button'); b.textContent = t.label; b.className = t.id === this.tab ? 'sel' : '';
       b.onclick = () => { this.tab = t.id; this.renderPanel(); };
       tabs.appendChild(b);
     }
     const body = this.el.querySelector('.opts');
     body.innerHTML = '';
-    if (this.tab === 'pixellab') { this.renderPixelLab(body); return; }
     const tab = TABS.find(t => t.id === this.tab);
     for (const row of tab.rows) {
       const h = document.createElement('h4'); h.textContent = row.label; body.appendChild(h);
       const wrap = document.createElement('div'); wrap.className = row.colors ? 'swatches' : 'chips';
-      if (row.colors) for (const c of row.colors) {
-        const s = document.createElement('button'); s.style.background = c; s.className = this.cfg[row.key] === c ? 'sel' : '';
-        s.onclick = () => { this.cfg[row.key] = c; delete this.cfg.pixellab; this.renderPanel(); };
-        wrap.appendChild(s);
-      } else for (const [k, label] of Object.entries(row.opts)) {
-        const s = document.createElement('button'); s.className = this.cfg[row.key] === k ? 'sel' : '';
-        // vignette : rendu de face avec cette option
-        const cv = document.createElement('canvas'); cv.width = 28; cv.height = 22;
-        const cfg = { ...this.cfg, [row.key]: k };
-        const d = this.tab === 'cheveux' && row.key === 'hair' ? 1 : 0;
-        const sh = getSheet(cfg); sh.ensure(d, 0);
-        // vignette : la tête (ou le buste pour les hauts)
-        const sy = row.key === 'top' ? 18 : 4;
-        cv.getContext('2d').drawImage(sh.canvas, 6, d * FRAME_H + sy, 28, 22, 0, 0, 28, 22);
-        s.appendChild(cv);
-        const l = document.createElement('span'); l.textContent = label; s.appendChild(l);
-        s.onclick = () => { this.cfg[row.key] = k; delete this.cfg.pixellab; this.renderPanel(); };
-        wrap.appendChild(s);
+      if (row.colors) {
+        if (row.auto) {
+          const s = document.createElement('button'); s.className = 'auto' + (!this.cfg[row.key] ? ' sel' : ''); s.title = row.auto; s.textContent = '↺';
+          s.onclick = () => this.set(row.key, ''); wrap.appendChild(s);
+        }
+        for (const c of row.colors) {
+          const s = document.createElement('button'); s.style.background = c; s.className = this.cfg[row.key] === c ? 'sel' : '';
+          s.onclick = () => this.set(row.key, c);
+          wrap.appendChild(s);
+        }
+      } else {
+        for (const o of [{ key: '', name: NONE[row.cat] }, ...CATALOG[row.cat]]) {
+          const s = document.createElement('button'); s.className = (this.cfg[row.key] || '') === o.key ? 'sel' : '';
+          s.appendChild(this.thumb({ ...this.cfg, [row.key]: o.key }, row));
+          const l = document.createElement('span'); l.textContent = o.name; s.appendChild(l);
+          s.onclick = () => this.set(row.key, o.key);
+          wrap.appendChild(s);
+        }
       }
       body.appendChild(wrap);
     }
-    this.sheet = getSheet(this.cfg);
-  }
-  renderPixelLab(body) {
-    const h = document.createElement('h4'); h.textContent = 'Modèles générés avec PixelLab'; body.appendChild(h);
-    const wrap = document.createElement('div'); wrap.className = 'chips';
-    const none = document.createElement('button'); none.className = this.cfg.pixellab ? '' : 'sel';
-    none.innerHTML = '<span>Rendu du jeu</span>'; none.onclick = () => { delete this.cfg.pixellab; this.renderPanel(); };
-    wrap.appendChild(none);
-    for (const [id, m] of Object.entries(pixelLabModels)) {
-      const b = document.createElement('button'); b.className = this.cfg.pixellab === id ? 'sel' : '';
-      const img = m.idle[0].cloneNode(); img.style.cssText = 'width:60px;image-rendering:pixelated';
-      const l = document.createElement('span'); l.textContent = m.name;
-      b.append(img, l);
-      b.onclick = () => { this.cfg.pixellab = id; this.renderPanel(); };
-      wrap.appendChild(b);
-    }
-    body.appendChild(wrap);
     this.sheet = getSheet(this.cfg);
   }
   tick(dt) {
     this.t += dt;
     if (this.autoRot && Math.floor(this.t / 0.9) !== this.lastRot) { this.lastRot = Math.floor(this.t / 0.9); this.dir = this.lastRot % 8; }
     const col = frameCol(this.walk, this.t);
-    const m = this.cfg.pixellab && pixelLabModels[this.cfg.pixellab];
-    if (m) {
-      const img = this.walk && m.walk[this.dir]?.length ? m.walk[this.dir][Math.floor(this.t * 8) % m.walk[this.dir].length] : m.idle[this.dir];
-      if (this.preview.width !== m.w) { this.preview.width = m.w; this.preview.height = m.h; }
-      this.pctx.clearRect(0, 0, m.w, m.h); if (img) this.pctx.drawImage(img, 0, 0);
-      this.el.querySelector('.dirlbl').textContent = DIRS[this.dir];
-      return;
-    }
     if (this.preview.width !== FRAME_W) { this.preview.width = FRAME_W; this.preview.height = FRAME_H; }
-    this.sheet.ensure(this.dir, col);
+    this.sheet.ensure();
     this.pctx.clearRect(0, 0, FRAME_W, FRAME_H);
     this.pctx.drawImage(this.sheet.canvas, col * FRAME_W, this.dir * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
     this.el.querySelector('.dirlbl').textContent = DIRS[this.dir];

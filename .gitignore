@@ -4,3 +4,4 @@ node_modules/
 *.key
 assets/pixellab/*/create-response.json
 tools/sprites/out/
+tools/pixellab/.export/

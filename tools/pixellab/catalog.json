@@ -1,0 +1,45 @@
+{
+  "note": "Calques du créateur d'Ombis, dessinés par PixelLab sur le personnage de base. Les teintes neutres sont recolorées dans le jeu ; 'slot' ne sert qu'à la génération (le jeu empile les calques dans son propre ordre).",
+  "style": "classic toy figure molded plastic piece, glossy smooth plastic, simple shapes, no strands, no texture",
+  "items": [
+    { "key": "court",     "cat": "hair",  "name": "Court",          "slot": "hair", "desc": "classic toy figure molded plastic hair piece: short brown helmet-shaped hair cap covering the top, back and sides of the head down to the ears, straight short fringe on the forehead, glossy smooth plastic, no strands" },
+    { "key": "raie",      "cat": "hair",  "name": "Raie sur le côté", "slot": "hair", "desc": "short brown molded plastic toy hair piece with a clear side part and a swept fringe to one side, covering top, back and sides of the head to the ears" },
+    { "key": "longs",     "cat": "hair",  "name": "Longs",          "slot": "hair", "desc": "long brown molded plastic toy hair piece: straight fringe on the forehead, smooth hair falling straight down behind the ears to the shoulders, flat ends" },
+    { "key": "queue",     "cat": "hair",  "name": "Queue de cheval", "slot": "hair", "desc": "brown molded plastic toy hair piece with a fringe and a ponytail tied at the back of the head hanging down the back" },
+    { "key": "couettes",  "cat": "hair",  "name": "Couettes",       "slot": "hair", "desc": "brown molded plastic toy hair piece with a fringe and two pigtails sticking out on each side of the head" },
+    { "key": "chignon",   "cat": "hair",  "name": "Chignon",        "slot": "hair", "desc": "brown molded plastic toy hair piece pulled back smoothly with a round bun on top of the head" },
+    { "key": "frises",    "cat": "hair",  "name": "Frisés",         "slot": "hair", "desc": "big round curly afro hair piece in brown molded plastic, bumpy round outline, around the whole head" },
+    { "key": "crete",     "cat": "hair",  "name": "Crête",          "slot": "hair", "desc": "brown molded plastic toy mohawk: a tall spiky crest running from the forehead to the back of the head, shaved sides" },
+    { "key": "banane",    "cat": "hair",  "name": "Banane",         "slot": "hair", "desc": "brown molded plastic toy pompadour quiff hair piece: big rounded wave of hair above the forehead, short sides" },
+    { "key": "bol",       "cat": "hair",  "name": "Coupe au bol",   "slot": "hair", "desc": "brown molded plastic toy bowl cut hair piece: round helmet of hair with a thick straight fringe low over the eyebrows" },
+
+    { "key": "barbe",     "cat": "beard", "name": "Barbe",          "slot": "shoulders", "desc": "toy figure molded plastic full beard: brown beard covering the chin, jaw and cheeks of the face below the mouth, with a moustache, glossy smooth plastic piece, nothing on the shoulders" },
+    { "key": "moustache", "cat": "beard", "name": "Moustache",      "slot": "shoulders", "desc": "toy figure molded plastic thick brown moustache only, above the mouth on the face, nothing on the shoulders" },
+    { "key": "bouc",      "cat": "beard", "name": "Bouc",           "slot": "shoulders", "desc": "toy figure molded plastic brown goatee: small moustache and a little pointed beard on the chin only, nothing on the shoulders" },
+    { "key": "guidon",    "cat": "beard", "name": "Guidon",         "slot": "shoulders", "desc": "toy figure molded plastic brown handlebar moustache with curled ends and sideburns on the cheeks, nothing on the shoulders" },
+    { "key": "sage",      "cat": "beard", "name": "Longue barbe",   "slot": "shoulders", "desc": "toy figure molded plastic long brown wizard beard with moustache, hanging from the chin down over the chest, smooth plastic" },
+
+    { "key": "police",    "cat": "hat",   "name": "Casquette de police", "slot": "head", "desc": "police peaked cap: white top, dark navy blue band with a thin gold stripe, small gold star badge on the front, black visor" },
+    { "key": "pompier",   "cat": "hat",   "name": "Casque de pompier", "slot": "head", "desc": "red firefighter helmet with a raised ridge on top, wide back brim and small gold badge on the front" },
+    { "key": "cowboy",    "cat": "hat",   "name": "Chapeau de cowboy", "slot": "head", "desc": "brown cowboy hat with a wide curved brim, pinched crown and a dark band" },
+    { "key": "chantier",  "cat": "hat",   "name": "Casque de chantier", "slot": "head", "desc": "yellow construction hard hat with a short front brim and a ridge on top" },
+    { "key": "haut",      "cat": "hat",   "name": "Haut-de-forme",  "slot": "head", "desc": "tall black top hat with a flat brim and a dark red band" },
+    { "key": "couronne",  "cat": "hat",   "name": "Couronne",       "slot": "head", "desc": "golden king crown with pointed tips and red jewels, sitting on top of the head" },
+    { "key": "pirate",    "cat": "hat",   "name": "Tricorne",       "slot": "head", "desc": "black pirate tricorn hat with a white skull emblem and gold trim" },
+    { "key": "toque",     "cat": "hat",   "name": "Toque de chef",  "slot": "head", "desc": "tall puffy white chef toque hat" },
+    { "key": "casquette", "cat": "hat",   "name": "Casquette",      "slot": "head", "desc": "red baseball cap with a front visor" },
+    { "key": "bonnet",    "cat": "hat",   "name": "Bonnet",         "slot": "head", "desc": "blue knitted winter beanie hat with a white pompom on top" },
+
+    { "key": "uniforme",  "cat": "top",   "name": "Veste d'uniforme", "slot": "top", "desc": "navy blue uniform jacket like a police officer: collar, two breast pockets with flaps, a row of small gold buttons, small gold badge on the chest, long sleeves, jacket flares slightly below the waist" },
+    { "key": "chemise",   "cat": "top",   "name": "Chemise",        "slot": "top", "desc": "light blue shirt with a pointed collar, a row of small white buttons and long sleeves" },
+    { "key": "rayures",   "cat": "top",   "name": "Marinière",      "slot": "top", "desc": "white long-sleeve sailor shirt with horizontal navy blue stripes" },
+    { "key": "gilet",     "cat": "top",   "name": "Gilet",          "slot": "top", "desc": "white long-sleeve shirt with an open brown sleeveless vest over it" },
+    { "key": "pull",      "cat": "top",   "name": "Pull",           "slot": "top", "desc": "green knitted sweater with a round neck and long sleeves, ribbed cuffs and waist" },
+    { "key": "salopette", "cat": "top",   "name": "Salopette",      "slot": "top", "desc": "blue denim bib overalls with two shoulder straps and a chest pocket, worn over the white t-shirt, covering the legs too" },
+    { "key": "robe",      "cat": "top",   "name": "Robe",           "slot": "top", "desc": "red long dress with long sleeves, a white collar, flaring out and going all the way down to the ankles, covering the legs" },
+    { "key": "tablier",   "cat": "top",   "name": "Tablier",        "slot": "waist", "desc": "long white cook apron tied at the waist, hanging down the front of the legs, with a bib on the chest" },
+    { "key": "cape",      "cat": "top",   "name": "Cape",           "slot": "back", "desc": "long red cape attached at the shoulders and hanging down the back to the knees" },
+
+    { "key": "lunettes",  "cat": "extra", "name": "Lunettes",       "slot": "arms", "desc": "small round black glasses on the eyes of the face only, nothing on the arms" }
+  ]
+}

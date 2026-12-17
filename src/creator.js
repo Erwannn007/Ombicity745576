@@ -1,6 +1,6 @@
 // Atelier des Ombis : créateur de personnage avec aperçu qui tourne dans les 8 directions
 import { pixelLabModels } from './pixellab.js';
-import { HAIRS, BEARDS, HATS, FACES, TOPS, SKINS, HAIR_COLORS, CLOTH_COLORS, getSheet, randomConfig, FRAME_W, FRAME_H, DIRS } from './figure.js';
+import { HAIRS, BEARDS, HATS, FACES, TOPS, SKINS, HAIR_COLORS, CLOTH_COLORS, getSheet, randomConfig, FRAME_W, FRAME_H, DIRS, SHOE_COLORS, frameCol } from './figure.js';
 
 const TABS = [
   { id: 'tete', label: 'Tête', rows: [
@@ -21,7 +21,7 @@ const TABS = [
     { key: 'shirt', label: 'Couleur haut', colors: CLOTH_COLORS },
     { key: 'detail', label: 'Détail', colors: CLOTH_COLORS },
     { key: 'pants', label: 'Bas', colors: CLOTH_COLORS },
-    { key: 'shoes', label: 'Chaussures', colors: ['#1d1d22', '#5a3a22', '#f4f1ea', '#d8352a', '#2f6fd6', '#f2c43a', '#4caf50'] },
+    { key: 'shoes', label: 'Chaussures', colors: SHOE_COLORS },
   ] },
 ];
 
@@ -79,12 +79,13 @@ export class Creator {
       } else for (const [k, label] of Object.entries(row.opts)) {
         const s = document.createElement('button'); s.className = this.cfg[row.key] === k ? 'sel' : '';
         // vignette : rendu de face avec cette option
-        const cv = document.createElement('canvas'); cv.width = FRAME_W; cv.height = 22;
+        const cv = document.createElement('canvas'); cv.width = 28; cv.height = 22;
         const cfg = { ...this.cfg, [row.key]: k };
-        const sh = getSheet(cfg); sh.ensure(this.tab === 'cheveux' && row.key === 'hair' ? 1 : 0, 0);
         const d = this.tab === 'cheveux' && row.key === 'hair' ? 1 : 0;
-        cv.getContext('2d').drawImage(sh.canvas, 0, d * FRAME_H, FRAME_W, 22, 0, 0, FRAME_W, 22);
-        if (row.key === 'top') { cv.height = 26; cv.getContext('2d').drawImage(sh.canvas, 0, 14, FRAME_W, 26, 0, 0, FRAME_W, 26); }
+        const sh = getSheet(cfg); sh.ensure(d, 0);
+        // vignette : la tête (ou le buste pour les hauts)
+        const sy = row.key === 'top' ? 18 : 4;
+        cv.getContext('2d').drawImage(sh.canvas, 6, d * FRAME_H + sy, 28, 22, 0, 0, 28, 22);
         s.appendChild(cv);
         const l = document.createElement('span'); l.textContent = label; s.appendChild(l);
         s.onclick = () => { this.cfg[row.key] = k; delete this.cfg.pixellab; this.renderPanel(); };
@@ -114,7 +115,7 @@ export class Creator {
   tick(dt) {
     this.t += dt;
     if (this.autoRot && Math.floor(this.t / 0.9) !== this.lastRot) { this.lastRot = Math.floor(this.t / 0.9); this.dir = this.lastRot % 8; }
-    const col = this.walk ? 2 + (Math.floor(this.t * 8) % 4) : Math.floor(this.t * 1.5) % 2;
+    const col = frameCol(this.walk, this.t);
     const m = this.cfg.pixellab && pixelLabModels[this.cfg.pixellab];
     if (m) {
       const img = this.walk && m.walk[this.dir]?.length ? m.walk[this.dir][Math.floor(this.t * 8) % m.walk[this.dir].length] : m.idle[this.dir];

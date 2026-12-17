@@ -1,86 +1,46 @@
-// Ombis : figurines-jouets originales rendues en pixel art par un mini moteur 3D (champs de distance signée).
-// Chaque pièce (cheveux, barbe, chapeau, haut, bas...) est un volume 3D : les 8 directions restent cohérentes
-// et toutes les combinaisons sont possibles.
+// Ombis : figurines-jouets originales, construites comme les personnages du style « Brainless » :
+// un petit squelette de capsules et de sphères projeté en isométrique 2:1, ombré en 4 tons tramés,
+// détouré en sel-out, puis cuit en planche (8 directions x repos + marche).
+// Look jouet : grosse tête ronde, yeux points, sourire, cheveux « casque », mains en C, jambes rigides
+// qui pivotent à la hanche.
 
-import { ramp } from './color.js';
+import { renderModel, rotZ, add, hash } from './raster.js';
+import { rampOf } from './color.js';
 
-export const FRAME_W = 30;
-export const FRAME_H = 44;
-export const ANCHOR_X = 15;   // pieds au centre
-export const ANCHOR_Y = 40;
+export const FRAME_W = 40;
+export const FRAME_H = 48;
+export const ANCHOR_X = 20;   // pieds au sol, au centre
+export const ANCHOR_Y = 41;
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N', 'NO', 'O', 'SO'];
-// 0 = face caméra (sud), sens horaire vu du dessus
-const DIR_YAW = [0, 45, 90, 135, 180, 225, 270, 315].map(d => d * Math.PI / 180);
-const PITCH = 0.27; // caméra 3/4 vue du haut
+// index de direction écran (0 = S, sens horaire) -> regard dans le plan caméra (k x 45°, k = 2 : face caméra)
+const DIR_K = [2, 1, 0, 7, 6, 5, 4, 3];
+const facingOf = (d) => { const a = DIR_K[d] * Math.PI / 4; return [Math.cos(a), Math.sin(a)]; };
 
 // ---------- Catalogue ----------
-export const SKINS = ['#ffd9b8', '#f6c79c', '#e8b48a', '#c98c5e', '#a06a42', '#6e4a2e', '#ffe2a8'];
-export const HAIR_COLORS = ['#3a2a20', '#6b4128', '#a0642f', '#d9a441', '#f0d27a', '#1c1c24', '#8f8f99', '#e8e8ee', '#c4472d', '#e06aa6', '#4c7de0', '#46b06a'];
-export const CLOTH_COLORS = ['#d8352a', '#e8762c', '#f2c43a', '#4caf50', '#2a8f7a', '#2f6fd6', '#1f3d8a', '#7b4cc9', '#e05a9a', '#f4f1ea', '#9aa0a8', '#3a3d46', '#6b4a32', '#b88a52', '#1d1d22', '#8fd3f0'];
+export const SKINS = ['#f6c9a0', '#e8b48a', '#d99a6c', '#b5714f', '#8a5236', '#5e3a26', '#ffd8a8'];
+export const HAIR_COLORS = ['#3e2414', '#6b4128', '#a0642f', '#d8b44e', '#f0d77a', '#1c1a24', '#8a8a92', '#e2e2e8', '#b4522a', '#d86aa0', '#4c72d0', '#46a060'];
+export const CLOTH_COLORS = ['#c83444', '#e0762c', '#e8c040', '#4a923d', '#2a8a78', '#3d62a0', '#24407e', '#6a4488', '#d0608e', '#ece2c8', '#9aa3b4', '#3a3f4a', '#6e4a2e', '#b88a52', '#22222e', '#7cc0e0'];
+export const SHOE_COLORS = ['#22222e', '#4a2e1a', '#ece2c8', '#c83444', '#3d62a0', '#e8c040', '#4a923d'];
 
 export const HAIRS = {
-  chauve: 'Chauve',
-  court: 'Court',
-  raie: 'Raie sur le côté',
-  casque: 'Casque classique',
-  frange: 'Frange au bol',
-  carre: 'Carré',
-  longs: 'Longs',
-  longsFrange: 'Longs + frange',
-  queue: 'Queue de cheval',
-  chignon: 'Chignon',
-  couettes: 'Couettes',
-  tresses: 'Tresses',
-  boucles: 'Afro bouclé',
-  crete: 'Crête',
-  herisse: 'Hérissé',
-  couronne: 'Dégarni',
+  chauve: 'Chauve', court: 'Court', raie: 'Raie sur le côté', casque: 'Casque classique', frange: 'Frange au bol',
+  carre: 'Carré', longs: 'Longs', longsFrange: 'Longs + frange', queue: 'Queue de cheval', chignon: 'Chignon',
+  couettes: 'Couettes', tresses: 'Tresses', boucles: 'Afro bouclé', crete: 'Crête', herisse: 'Hérissé', couronne: 'Dégarni',
 };
 export const BEARDS = {
-  aucune: 'Aucune',
-  moustache: 'Moustache',
-  guidon: 'Moustache guidon',
-  bouc: 'Bouc',
-  moustacheBouc: 'Moustache + bouc',
-  courte: 'Barbe courte',
-  collier: 'Collier',
-  grande: 'Grande barbe',
-  favoris: 'Favoris',
+  aucune: 'Aucune', moustache: 'Moustache', guidon: 'Moustache guidon', bouc: 'Bouc', moustacheBouc: 'Moustache + bouc',
+  courte: 'Barbe courte', collier: 'Collier', grande: 'Grande barbe', favoris: 'Favoris',
 };
 export const HATS = {
-  aucun: 'Aucun',
-  casquette: 'Casquette',
-  hautForme: 'Haut-de-forme',
-  chantier: 'Casque de chantier',
-  cowboy: 'Chapeau de cowboy',
-  bonnet: 'Bonnet',
-  couronne: 'Couronne',
-  toque: 'Toque de chef',
-  kepi: 'Képi',
-  pompier: 'Casque pompier',
-  pirate: 'Tricorne',
-  melon: 'Chapeau melon',
+  aucun: 'Aucun', casquette: 'Casquette', hautForme: 'Haut-de-forme', chantier: 'Casque de chantier', cowboy: 'Chapeau de cowboy',
+  bonnet: 'Bonnet', couronne: 'Couronne', toque: 'Toque de chef', kepi: 'Képi', pompier: 'Casque pompier', pirate: 'Tricorne', melon: 'Chapeau melon',
 };
 export const FACES = {
-  classique: 'Classique',
-  cils: 'Cils',
-  lunettes: 'Lunettes',
-  rousseur: 'Taches de rousseur',
-  joyeux: 'Grand sourire',
-  sourcils: 'Sourcils épais',
+  classique: 'Classique', cils: 'Cils', lunettes: 'Lunettes', rousseur: 'Taches de rousseur', joyeux: 'Grand sourire', sourcils: 'Sourcils épais',
 };
 export const TOPS = {
-  uni: 'Uni',
-  cravate: 'Chemise + cravate',
-  boutons: 'Boutons',
-  rayures: 'Marinière',
-  gilet: 'Gilet',
-  salopette: 'Salopette',
-  tablier: 'Tablier',
-  bretelles: 'Bretelles',
-  col: 'Col en V',
-  insigne: 'Insigne',
-  robe: 'Robe',
+  uni: 'Uni', cravate: 'Chemise + cravate', boutons: 'Boutons', rayures: 'Marinière', gilet: 'Gilet', salopette: 'Salopette',
+  tablier: 'Tablier', bretelles: 'Bretelles', col: 'Col en V', insigne: 'Insigne', robe: 'Robe',
 };
 
 export function randomConfig(rng = Math.random) {
@@ -89,517 +49,375 @@ export function randomConfig(rng = Math.random) {
   const hat = rng() < 0.3 ? pick(keys(HATS).slice(1)) : 'aucun';
   const beard = rng() < 0.35 ? pick(keys(BEARDS).slice(1)) : 'aucune';
   return {
-    skin: pick(SKINS),
-    hair: pick(keys(HAIRS)),
-    hairColor: pick(HAIR_COLORS),
-    beard,
-    face: pick(keys(FACES)),
-    hat,
-    hatColor: pick(CLOTH_COLORS),
-    top: pick(keys(TOPS)),
-    shirt: pick(CLOTH_COLORS),
-    detail: pick(CLOTH_COLORS),
-    pants: pick(CLOTH_COLORS),
-    shoes: pick(['#1d1d22', '#5a3a22', '#f4f1ea', '#d8352a', '#2f6fd6']),
+    skin: pick(SKINS), hair: pick(keys(HAIRS)), hairColor: pick(HAIR_COLORS), beard, face: pick(keys(FACES)),
+    hat, hatColor: pick(CLOTH_COLORS), top: pick(keys(TOPS)), shirt: pick(CLOTH_COLORS), detail: pick(CLOTH_COLORS),
+    pants: pick(CLOTH_COLORS), shoes: pick(SHOE_COLORS),
   };
 }
 
 export const DEFAULT_CONFIG = {
-  skin: '#ffd9b8', hair: 'casque', hairColor: '#6b4128', beard: 'aucune', face: 'classique',
-  hat: 'aucun', hatColor: '#d8352a', top: 'uni', shirt: '#2f6fd6', detail: '#f2c43a', pants: '#3a3d46', shoes: '#1d1d22',
+  skin: '#f6c9a0', hair: 'casque', hairColor: '#6b4128', beard: 'aucune', face: 'classique',
+  hat: 'aucun', hatColor: '#c83444', top: 'uni', shirt: '#3d62a0', detail: '#e8c040', pants: '#3a3f4a', shoes: '#22222e',
 };
 
-// ---------- SDF ----------
-const len3 = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
-function sdSphere(x, y, z, r) { return len3(x, y, z) - r; }
-function sdEllipsoid(x, y, z, rx, ry, rz) {
-  const k0 = len3(x / rx, y / ry, z / rz);
-  const k1 = len3(x / (rx * rx), y / (ry * ry), z / (rz * rz));
-  return k1 === 0 ? -Math.min(rx, ry, rz) : k0 * (k0 - 1) / k1;
-}
-function sdBox(x, y, z, bx, by, bz, r = 0) {
-  const qx = Math.abs(x) - bx + r, qy = Math.abs(y) - by + r, qz = Math.abs(z) - bz + r;
-  return len3(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - r;
-}
-function sdCyl(x, y, z, r, h) { // cylindre vertical centré
-  const dx = Math.sqrt(x * x + z * z) - r, dy = Math.abs(y) - h;
-  return Math.min(Math.max(dx, dy), 0) + Math.sqrt(Math.max(dx, 0) ** 2 + Math.max(dy, 0) ** 2);
-}
-// plan : garde la partie où y > y0 + k*z (renvoie distance signée du côté "dehors")
-function cutBelow(y, z, y0, k) { return -(y - (y0 + k * z)) / Math.sqrt(1 + k * k); }
+// ---------- Couleurs fixes ----------
+const INK = [[26, 18, 18], [26, 18, 18], [26, 18, 18], [26, 18, 18]];
+const MOUTH = [70, 24, 24];
+const LIPS = [168, 52, 52];
+const WHITE = rampOf('#ece2c8');
+const GOLD = rampOf('#e0b23a');
+const GLASS = [40, 44, 60];
+const TAU = Math.PI * 2;
+const WALK_N = 6;
 
-// Construit la liste des pièces pour une pose donnée.
-// Chaque pièce : { d(x,y,z) -> distance, m: matériau }
-function buildParts(cfg, pose) {
-  const P = [];
-  const add = (m, d) => P.push({ m, d });
-  const bob = pose.bob;
-  const legA = pose.leg, armA = pose.arm;
-  const HC = [0, 25.2 + bob, 0]; // centre de la tête
-  const R = 6.2;
+// ---------- Pose ----------
+function poseFor(anim, frame) {
+  const p = { legL: 0, legR: 0, armL: 0, armR: 0, bob: 0, twist: 0, breathe: 0 };
+  if (anim === 'walk') {
+    const ph = (frame / WALK_N) * TAU, s = Math.sin(ph);
+    p.legL = s * 0.55; p.legR = -s * 0.55;        // jambes rigides : elles pivotent à la hanche
+    p.armL = -s * 0.6; p.armR = s * 0.6;
+    p.bob = Math.abs(Math.cos(ph)) * 0.7 - 0.2;
+    p.twist = s * 0.1;
+  } else {
+    p.breathe = frame % 2 ? 0.35 : 0;              // respiration : le buste monte d'un rien
+  }
+  return p;
+}
 
-  // Jambes (pivot à la hanche, y = 9.5)
+// ---------- Modèle ----------
+// x = droite du modèle, f = avant, z = haut ; unités = pixels.
+const HIP_Z = 9.4;
+const HEAD_R = 5.0;
+
+// Repère local d'un point de sphère/capsule, à partir de la normale écran et du regard fc :
+// lx = vers la droite du modèle, ly = vers l'avant, lz = vers le haut.
+function local(p) {
+  const fx = p.fc[0], ft = p.fc[1] * 2;
+  const ly = p.nx * p.fc[0] + p.ny * p.fc[1] + p.nz * p.fc[2];
+  const lx = p.nx * -ft + p.ny * fx * 0.5 + p.nz * fx * 0.866;
+  const lz = -p.ny * 0.866 + p.nz * 0.5;
+  return [lx, ly, lz];
+}
+
+export function buildParts(cfg, P) {
+  const parts = [];
+  const skin = rampOf(cfg.skin), hairR = rampOf(cfg.hairColor), shirt = rampOf(cfg.shirt), detail = rampOf(cfg.detail);
+  const pants = rampOf(cfg.pants), shoes = rampOf(cfg.shoes), hatR = rampOf(cfg.hatColor);
+  const dress = cfg.top === 'robe';
+  const bob = P.bob;
+  const U = (p) => { const r = rotZ(p, P.twist); return [r[0], r[1], r[2] + bob + (r[2] > 12 ? P.breathe : 0)]; };
+
+  // --- jambes (rigides, pivot à la hanche) et chaussures ---
   for (const side of [-1, 1]) {
-    const a = side * legA;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    add('pants', (x, y, z) => {
-      let py = y - 9.5 - bob, pz = z;
-      const ry = py * ca - pz * sa, rz = py * sa + pz * ca;
-      return sdBox(x - side * 2.05, ry + 4.6, rz, 1.95, 4.7, 2.3, 0.5);
-    });
-    add('shoes', (x, y, z) => {
-      let py = y - 9.5 - bob, pz = z;
-      const ry = py * ca - pz * sa, rz = py * sa + pz * ca;
-      return sdBox(x - side * 2.05, ry + 8.6, rz - 0.6, 2.0, 1.0, 2.9, 0.6);
-    });
+    const a = side < 0 ? P.legL : P.legR, g = side < 0 ? 8 : 9;
+    const hip = [side * 1.55, 0, HIP_Z + bob];
+    const L = HIP_Z - 1.3;
+    const ankle = [side * 1.6, Math.sin(a) * L, HIP_Z + bob - Math.cos(a) * L];
+    parts.push({ a: hip, b: ankle, r1: 1.7, r2: 1.6, ramp: dress ? skin : pants, group: g });
+    const toe = add(ankle, [0, 1.6 * Math.cos(a), 1.6 * Math.sin(a) - 0.25]);
+    parts.push({ a: add(ankle, [0, -0.5, -0.2]), b: toe, r1: 1.35, r2: 1.25, ramp: shoes, group: g });
   }
-  // Bassin
-  add('pants', (x, y, z) => sdBox(x, y - 10.6 - bob, z, 4.3, 1.5, 2.5, 0.6));
-  // Torse légèrement trapézoïdal (plus large aux épaules)
-  add('torso', (x, y, z) => {
-    const ty = y - 15.6 - bob;
-    const w = 4.1 + (ty + 4) * 0.13;
-    return sdBox(x * (4.6 / w), ty, z, 4.6, 4.1, 2.6, 0.9);
-  });
-  if (cfg.top === 'robe') {
-    add('torso', (x, y, z) => {
-      const ty = y - 8.2 - bob;
-      const w = 5.6 - (ty + 3.5) * 0.18;
-      return sdBox(x * (5 / w), ty, z, 5.0, 3.6, 3.1, 0.8);
-    });
-  }
-  // Bras (pivot épaule), mains en C
-  for (const side of [-1, 1]) {
-    const a = -side * armA;
-    const ca = Math.cos(a), sa = Math.sin(a);
-    const sx = side * 5.9, sy = 18.4 + bob;
-    const tilt = side * 0.1;
-    add('arm', (x, y, z) => {
-      let px = x - sx, py = y - sy, pz = z;
-      let ry = py * ca - pz * sa, rz = py * sa + pz * ca;
-      const rx = px + ry * tilt;
-      return sdBox(rx, ry + 3.6, rz, 1.35, 3.9, 1.45, 0.7);
-    });
-    add('skin', (x, y, z) => {
-      let px = x - sx, py = y - sy, pz = z;
-      let ry = py * ca - pz * sa, rz = py * sa + pz * ca;
-      const rx = px + ry * tilt;
-      const d = sdSphere(rx, ry + 8.4, rz - 0.3, 1.65);
-      // creux de la main en C
-      return Math.max(d, -sdCyl(rx, ry + 8.4, rz - 0.9, 0.55, 3));
-    });
-  }
-  // Cou
-  add('skin', (x, y, z) => sdCyl(x, y - 19.6 - bob, z, 1.6, 0.8));
-  // Tête
-  add('head', (x, y, z) => sdSphere(x - HC[0], y - HC[1], z - HC[2], R));
 
-  const H = (fn) => (x, y, z) => fn(x - HC[0], y - HC[1], z - HC[2]);
-  // ---- Cheveux ----
-  const shell = (t, y0, k) => H((x, y, z) => Math.max(sdSphere(x, y, z, R + t), cutBelow(y, z, y0, k)));
-  switch (cfg.hair) {
-    case 'court': add('hair', shell(0.55, 0.9, 0.42)); break;
-    case 'raie':
-      add('hair', shell(0.6, 0.8, 0.42));
-      add('hair', H((x, y, z) => sdEllipsoid(x - 2.2, y - 4.4, z - 3.3, 3.4, 1.6, 2.6)));
-      break;
-    case 'casque': // coupe "casque" : frange droite, couvre les oreilles, descend derrière
-      add('hair', H((x, y, z) => Math.max(sdSphere(x, y + 0.3, z + 0.3, R + 1.1), cutBelow(y, z, -1.7, 0.58))));
-      break;
-    case 'frange': add('hair', shell(0.95, -0.9, 0.4)); break;
+  // --- bassin (bloc de hanches) ---
+  parts.push({ a: [-1.6, 0, HIP_Z + 0.6 + bob], b: [1.6, 0, HIP_Z + 0.6 + bob], r1: 2.05, ramp: dress ? shirt : pants, group: 1 });
+
+  // --- buste : plus large aux épaules ---
+  const topTex = (p) => {
+    const [lx, ly] = local(p);
+    const front = ly > 0.35;
+    const t = p.t; // 0 = taille, 1 = épaules
+    const D = (k = 0) => detail[Math.max(0, Math.min(3, p.shade + k))];
+    switch (cfg.top) {
+      case 'cravate':
+        if (front && t > 0.78 && Math.abs(lx) < 0.45) return WHITE[Math.min(3, p.shade + 1)];
+        if (front && Math.abs(lx) < 0.13 + (t < 0.4 ? 0.06 : 0) && t > 0.12) return D();
+        break;
+      case 'boutons':
+        if (front && Math.abs(lx) < 0.1 && ((t * 10) | 0) % 3 === 1) return D(1);
+        break;
+      case 'rayures':
+        if (p.y % 3 === 0) return WHITE[Math.min(3, p.shade)];
+        break;
+      case 'gilet':
+        if (Math.abs(lx) > 0.16 || ly < 0.2) return D();
+        break;
+      case 'salopette':
+        if (t < 0.55 && ly > -0.2) return D();
+        if (front && Math.abs(Math.abs(lx) - 0.42) < 0.12) return D();
+        break;
+      case 'tablier':
+        if (front && Math.abs(lx) < 0.6 && t < 0.82) return D(1);
+        break;
+      case 'bretelles':
+        if (Math.abs(Math.abs(lx) - 0.4) < 0.11 && (front || ly < -0.35)) return D();
+        break;
+      case 'col':
+        if (front && t > 0.6 && Math.abs(lx) < (t - 0.6) * 1.6) return skin[Math.min(3, p.shade)];
+        break;
+      case 'insigne':
+        if (front && t > 0.55 && t < 0.8 && lx < -0.2 && lx > -0.6) return GOLD[Math.min(3, p.shade + 1)];
+        break;
+    }
+    if (t < 0.08 && !dress) return pants[Math.max(1, p.shade)]; // ceinture
+    return p.shade;
+  };
+  parts.push({ a: U([0, 0, HIP_Z + 1.2]), b: U([0, 0, 16.4]), r1: 2.6, r2: 3.15, ramp: shirt, group: 1, tex: topTex });
+  for (const side of [-1, 1]) parts.push({ a: U([side * 2.0, 0, 16.3]), r1: 1.65, ramp: shirt, group: 1 }); // épaules carrées
+
+  if (dress) {
+    // robe : un cône des hanches aux genoux
+    parts.push({ a: U([0, 0, HIP_Z + 2.5]), b: [(P.legL - P.legR) * 0.6, 0.2, 3.8 + bob], r1: 2.8, r2: 4.1, ramp: shirt, group: 1,
+      tex: (p) => (p.t > 0.86 ? detail[Math.min(3, p.shade + 1)] : p.shade) });
+  }
+  if (cfg.top === 'tablier') {
+    parts.push({ a: U([0, 1.9, HIP_Z + 1.5]), b: [0, 2.0 + Math.max(P.legL, P.legR) * 1.2, 4.6 + bob], r1: 2.1, r2: 2.4, ramp: detail, group: 1,
+      tex: (p) => { const [, ly] = local(p); return ly > 0.25 ? Math.min(3, p.shade + 1) : null; } });
+  }
+
+  // --- bras (rigides, un peu écartés) + mains en C ---
+  for (const side of [-1, 1]) {
+    const a = side < 0 ? P.armL : P.armR, g = side < 0 ? 6 : 7;
+    const sh = U([side * 3.3, 0, 16.2]);
+    const L = 6.2;
+    const hand = U([side * 4.5, Math.sin(a) * L * 0.9 + 0.5, 16.2 - Math.cos(a) * L]);
+    parts.push({ a: sh, b: hand, r1: 1.35, r2: 1.2, ramp: shirt, group: g,
+      tex: cfg.top === 'rayures' ? (p) => (p.y % 3 === 0 ? WHITE[Math.min(3, p.shade)] : p.shade) : undefined });
+    const hc = add(hand, [0, 0.35, -1.0]);
+    parts.push({ a: hc, r1: 1.2, ramp: skin, group: g,
+      // main en C : une encoche sombre côté intérieur, à l'avant
+      tex: (p) => { const [lx, ly] = local(p); return ly > 0.45 && lx * side < -0.1 && p.ny > -0.2 ? Math.max(0, p.shade - 2) : p.shade; } });
+  }
+
+  // --- cou + tête ---
+  parts.push({ a: U([0, 0, 16.8]), b: U([0, 0, 18.2]), r1: 1.25, ramp: skin, group: 3 });
+  const H = U([0, 0.2, 17.6 + HEAD_R * 0.95]);
+  const face = cfg.face;
+  parts.push({ a: H, r1: HEAD_R, ramp: skin, group: 4, tex: (p) => {
+    const [lx, ly, lz] = local(p);
+    if (ly > 0.35) {
+      const wide = face === 'joyeux';
+      const mw = wide ? 0.4 : 0.3;
+      const curve = -0.36 + lx * lx * 0.9;
+      if (Math.abs(lx) < mw && Math.abs(lz - curve) < 0.09) return MOUTH;
+      if (wide && Math.abs(lx) < mw * 0.75 && lz < curve && lz > curve - 0.16) return LIPS;
+      if (face === 'rousseur' && Math.abs(Math.abs(lx) - 0.52) < 0.14 && lz > -0.25 && lz < -0.02 && hash(p.x, p.y, 3) < 0.45) return [190, 104, 60];
+      if (face === 'sourcils' && Math.abs(Math.abs(lx) - 0.34) < 0.17 && Math.abs(lz - 0.36) < 0.07) return hairR[0];
+      if (face === 'lunettes' && ly > 0.55 && Math.abs(lz - 0.1) < 0.2 && Math.abs(Math.abs(lx) - 0.32) < 0.24) {
+        const e = Math.max(Math.abs(Math.abs(lx) - 0.32) / 0.24, Math.abs(lz - 0.1) / 0.2);
+        if (e > 0.62) return GLASS;
+      }
+      if (face === 'lunettes' && Math.abs(lx) < 0.1 && Math.abs(lz - 0.16) < 0.06) return GLASS;
+    }
+    return p.shade;
+  } });
+  for (const side of [-1, 1]) {
+    parts.push({ a: add(H, rotZ([side * 1.7, HEAD_R * 0.9, 0.2], P.twist)), r1: 0.66, ramp: INK, group: 5 });
+    if (face === 'cils') parts.push({ a: add(H, rotZ([side * 2.5, HEAD_R * 0.78, 1.0], P.twist)), r1: 0.42, ramp: INK, group: 5 });
+  }
+
+  hairParts(parts, cfg, H, hairR, P);
+  beardParts(parts, cfg, H, hairR, P);
+  hatParts(parts, cfg, H, hatR, P);
+  return parts;
+}
+
+// Seuil « casque » : il y a des cheveux là où lz > seuil(ly). Valeurs devant / côté / derrière.
+const lerp = (a, b, u) => a + (b - a) * u;
+const helmet = (front, side, back) => (ly) => (ly > 0 ? lerp(side, front, ly) : lerp(side, back, -ly));
+const grain = (p, s) => (hash(p.x, p.y, s) < 0.12 ? Math.max(0, p.shade - 1) : p.shade);
+
+function hairParts(parts, cfg, H, R, P) {
+  const k = cfg.hair;
+  if (!k || k === 'chauve') return;
+  const shell = (thr, dr, extra) => parts.push({ a: H, r1: HEAD_R + dr, ramp: R, group: 10, tex: (p) => {
+    const [lx, ly, lz] = local(p);
+    if (!(lz > thr(ly, lx))) return null;
+    return extra ? extra(p, lx, ly, lz) : grain(p, 21);
+  } });
+  const at = (v) => add(H, rotZ(v, P.twist));
+  switch (k) {
+    case 'court': shell(helmet(0.62, 0.1, -0.35), 0.3); break;
+    case 'raie': shell((ly, lx) => helmet(0.55 + lx * 0.2, 0.0, -0.4)(ly), 0.35, (p, lx, ly, lz) => (Math.abs(lx + 0.3) < 0.07 && lz > 0.55 ? Math.max(0, p.shade - 2) : p.shade)); break;
+    case 'casque': shell(helmet(0.5, -0.3, -0.78), 0.45, (p, lx, ly, lz) => (lz > 0.8 && hash(p.x, p.y, 4) < 0.3 ? Math.min(3, p.shade + 1) : p.shade)); break;
+    case 'frange': shell(helmet(0.36, 0.0, -0.32), 0.45); break;
     case 'carre':
-      add('hair', shell(0.9, -1.2, 0.5));
-      add('hair', H((x, y, z) => Math.max(sdEllipsoid(x, y + 1.6, z + 0.6, R + 1.2, 4.4, R + 0.9), cutBelow(y, z, -9, 1.2), z - 2.6)));
+      shell(helmet(0.5, -0.7, -0.85), 0.55);
+      parts.push({ a: at([0, -0.8, -0.6]), b: at([0, -0.6, -3.2]), r1: HEAD_R + 0.3, r2: HEAD_R + 0.1, ramp: R, group: 10,
+        tex: (p) => { const [, ly] = local(p); return ly > 0.2 ? null : p.shade; } });
       break;
-    case 'longs':
-    case 'longsFrange':
-      add('hair', cfg.hair === 'longs' ? shell(0.8, 1.6, 0.62) : shell(0.95, -0.9, 0.42));
-      add('hair', H((x, y, z) => sdBox(x, y + 6.0, z + 3.1, 5.6, 4.8, 1.9, 1.2)));
-      add('hair', H((x, y, z) => Math.max(sdBox(Math.abs(x) - 5.7, y + 3.4, z + 0.2, 1.0, 4.0, 2.6, 0.8), -(Math.abs(x) - 4.6))));
+    case 'longs': case 'longsFrange':
+      shell(helmet(k === 'longs' ? 0.58 : 0.4, -0.5, -0.85), 0.45);
+      parts.push({ a: at([0, -1.6, -0.5]), b: at([0, -2.1, -6.8]), r1: 3.9, r2: 3.3, ramp: R, group: 11,
+        tex: (p) => { const [, ly] = local(p); return ly > 0.15 ? null : (p.x % 2 === 0 && p.shade > 0 ? p.shade - 1 : p.shade); } });
       break;
     case 'queue':
-      add('hair', shell(0.6, 1.0, 0.45));
-      add('hair', H((x, y, z) => sdSphere(x, y - 1.2, z + 7.0, 1.9)));
-      add('hair', H((x, y, z) => sdEllipsoid(x, y + 3.2, z + 7.6, 1.6, 4.0, 1.6)));
+      shell(helmet(0.58, 0.05, -0.45), 0.35);
+      parts.push({ a: at([0, -HEAD_R * 0.8, 1.6]), r1: 1.3, ramp: R, group: 11 });
+      parts.push({ a: at([0, -HEAD_R - 0.8, 1.0]), b: at([0, -HEAD_R - 1.9, -4.6]), r1: 1.45, r2: 0.9, ramp: R, group: 11 });
       break;
     case 'chignon':
-      add('hair', shell(0.6, 0.9, 0.45));
-      add('hair', H((x, y, z) => sdSphere(x, y - 5.8, z + 3.0, 2.9)));
+      shell(helmet(0.58, 0.05, -0.45), 0.35);
+      parts.push({ a: at([0, -1.6, HEAD_R + 0.6]), r1: 2.1, ramp: R, group: 11, tex: (p) => grain(p, 5) });
       break;
     case 'couettes':
-      add('hair', shell(0.7, 0.4, 0.42));
-      add('hair', H((x, y, z) => sdSphere(Math.abs(x) - 7.0, y + 0.8, z + 1.0, 2.3)));
+      shell(helmet(0.58, 0.05, -0.45), 0.35);
+      for (const s of [-1, 1]) parts.push({ a: at([s * (HEAD_R + 0.6), -0.6, 0.4]), b: at([s * (HEAD_R + 1.6), -0.8, -2.6]), r1: 1.6, r2: 1.1, ramp: R, group: 11 });
       break;
     case 'tresses':
-      add('hair', shell(0.7, 0.4, 0.42));
-      add('hair', H((x, y, z) => sdEllipsoid(Math.abs(x) - 6.0, y + 5.2, z + 0.6, 1.4, 4.6, 1.4)));
+      shell(helmet(0.58, -0.15, -0.5), 0.35);
+      for (const s of [-1, 1]) parts.push({ a: at([s * (HEAD_R - 0.6), 0.6, -1.6]), b: at([s * (HEAD_R - 1.2), 1.6, -8.2]), r1: 1.05, r2: 0.8, ramp: R, group: 11,
+        tex: (p) => ((p.y + (s > 0 ? 1 : 0)) % 2 === 0 ? Math.max(0, p.shade - 1) : p.shade) });
       break;
     case 'boucles':
-      add('hair', H((x, y, z) => Math.max(sdSphere(x, y - 1.6, z + 1.4, R + 2.4), cutBelow(y, z, 0.2, 0.42))));
+      parts.push({ a: add(H, [0, -0.6, 1.0]), r1: HEAD_R + 2.0, ramp: R, group: 10, tex: (p) => {
+        const [, ly, lz] = local(p);
+        if (ly > 0.42 && lz < 0.3) return null;
+        const r = hash(p.x >> 1, p.y >> 1, 9);
+        return r < 0.3 ? Math.max(0, p.shade - 1) : r > 0.85 ? Math.min(3, p.shade + 1) : p.shade;
+      } });
       break;
     case 'crete':
-      add('hair', H((x, y, z) => sdBox(x, y - 5.8, z + 0.6, 0.85, 2.4, 5.4, 0.7)));
+      shell((ly, lx) => (Math.abs(lx) < 0.25 ? -0.2 : 9), 0.3);
+      for (let i = 0; i < 4; i++) parts.push({ a: at([0, 2.2 - i * 1.7, HEAD_R - 0.4]), b: at([0, 2.8 - i * 2.0, HEAD_R + 2.6 - Math.abs(i - 1.5) * 0.4]), r1: 1.0, r2: 0.45, ramp: R, group: 11 });
       break;
     case 'herisse':
-      add('hair', shell(0.55, 0.9, 0.42));
-      add('hair', H((x, y, z) => {
-        let d = 1e9;
-        for (const [sx, sy, sz] of [[-2.8, 5.7, 1.5], [2.8, 5.7, 1.5], [0, 6.6, -0.6], [-3.1, 5.1, -2.9], [3.1, 5.1, -2.9], [0, 5.4, 3.1]])
-          d = Math.min(d, sdEllipsoid(x - sx, y - sy, z - sz, 1.3, 2.1, 1.3));
-        return d;
-      }));
+      shell(helmet(0.6, 0.1, -0.35), 0.3);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TAU + 0.4, r = 2.0;
+        parts.push({ a: at([Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8 - 0.4, HEAD_R - 0.6]), b: at([Math.cos(a) * r * 1.6, Math.sin(a) * r * 1.4 - 0.6, HEAD_R + 2.0]), r1: 1.05, r2: 0.35, ramp: R, group: 11 });
+      }
       break;
     case 'couronne':
-      add('hair', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 0.6), y - 1.6, -(y + 3.6), z - 1.6)));
+      // dégarni : une couronne de cheveux sur les côtés et derrière, le dessus chauve
+      shell((ly) => (ly < 0.35 ? helmet(9, -0.4, -0.6)(ly) : 9), 0.4, (p, lx, ly, lz) => (lz > 0.42 ? null : p.shade));
       break;
-    default: break;
   }
-  // ---- Barbes ----
-  const moust = H((x, y, z) => sdEllipsoid(x, y + 1.75, z - 5.7, 2.2, 0.7, 0.9));
-  switch (cfg.beard) {
-    case 'moustache': add('beard', moust); break;
+}
+
+function beardParts(parts, cfg, H, R, P) {
+  const k = cfg.beard;
+  if (!k || k === 'aucune') return;
+  const at = (v) => add(H, rotZ(v, P.twist));
+  const r = HEAD_R;
+  const mous = () => parts.push({ a: at([-1.3, r * 0.92, -0.55]), b: at([1.3, r * 0.92, -0.55]), r1: 0.7, ramp: R, group: 12 });
+  const goat = () => parts.push({ a: at([0, r * 0.78, -r * 0.72]), r1: 0.95, ramp: R, group: 12 });
+  const shell = (fn) => parts.push({ a: H, r1: r + 0.45, ramp: R, group: 12, tex: (p) => { const [lx, ly, lz] = local(p); return fn(lx, ly, lz) ? p.shade : null; } });
+  switch (k) {
+    case 'moustache': mous(); break;
     case 'guidon':
-      add('beard', moust);
-      add('beard', H((x, y, z) => sdSphere(Math.abs(x) - 2.9, y + 1.2, z - 5.0, 0.9)));
+      mous();
+      for (const s of [-1, 1]) parts.push({ a: at([s * 1.4, r * 0.9, -0.55]), b: at([s * 2.6, r * 0.75, 0.3]), r1: 0.55, r2: 0.4, ramp: R, group: 12 });
       break;
-    case 'bouc': add('beard', H((x, y, z) => sdEllipsoid(x, y + 5.0, z - 4.6, 1.7, 1.6, 1.3))); break;
-    case 'moustacheBouc':
-      add('beard', moust);
-      add('beard', H((x, y, z) => sdEllipsoid(x, y + 5.0, z - 4.6, 1.6, 1.5, 1.3)));
-      break;
-    case 'courte':
-      add('beard', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 0.6), y + 1.3, -(z + 1.0))));
-      add('beard', moust);
-      break;
-    case 'collier': add('beard', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 0.55), y + 3.4, -(z + 1.0)))); break;
+    case 'bouc': goat(); break;
+    case 'moustacheBouc': mous(); goat(); break;
+    case 'courte': shell((lx, ly, lz) => ly > -0.25 && lz < -0.12 && !(Math.abs(lx) < 0.25 && lz > -0.42 && ly > 0.6)); mous(); break;
+    case 'collier': shell((lx, ly, lz) => ly > -0.2 && lz < -0.45); break;
     case 'grande':
-      add('beard', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 0.7), y + 1.3, -(z + 1.0))));
-      add('beard', H((x, y, z) => sdEllipsoid(x, y + 7.2, z - 3.8, 3.8, 3.6, 2.2)));
-      add('beard', moust);
+      shell((lx, ly, lz) => ly > -0.25 && lz < -0.1 && !(Math.abs(lx) < 0.22 && lz > -0.4 && ly > 0.6));
+      mous();
+      parts.push({ a: at([0, r * 0.55, -r * 0.75]), b: at([0, r * 0.6, -r * 1.6]), r1: 2.3, r2: 1.2, ramp: R, group: 12,
+        tex: (p) => (p.y % 2 === 0 && hash(p.x, p.y, 6) < 0.5 ? Math.max(0, p.shade - 1) : p.shade) });
       break;
-    case 'favoris': add('beard', H((x, y, z) => sdBox(Math.abs(x) - 5.9, y + 0.8, z - 0.6, 0.8, 2.0, 1.4, 0.4))); break;
-    default: break;
+    case 'favoris': shell((lx, ly, lz) => Math.abs(lx) > 0.72 && ly > -0.3 && lz < 0.2 && lz > -0.55); break;
   }
-  // ---- Chapeaux ----
-  switch (cfg.hat) {
+}
+
+function hatParts(parts, cfg, H, R, P) {
+  const k = cfg.hat;
+  if (!k || k === 'aucun') return;
+  const at = (v) => add(H, rotZ(v, P.twist));
+  const r = HEAD_R;
+  const det = rampOf(cfg.detail), dark = rampOf('#22222e');
+  // couvre-chef en coque : au-dessus de la ligne
+  const dome = (thr, dr, ramp = R, tex) => parts.push({ a: H, r1: r + dr, ramp, group: 13, tex: (p) => {
+    const [lx, ly, lz] = local(p);
+    if (!(lz > thr(ly, lx))) return null;
+    return tex ? tex(p, lx, ly, lz) : p.shade;
+  } });
+  // bord : un disque de petites sphères (comme le chapeau de paille du guide)
+  const brim = (z, rad, ramp = R, pred = () => true, rr = 1.1, curl = 0) => {
+    const n = Math.max(1, Math.round(rad / 1.3));
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const d = Math.hypot(i, j) / n;
+      if (d > 1.02 || !pred(i / n, j / n)) continue;
+      parts.push({ a: at([i * rad / n, j * rad / n, z + curl * d * d * Math.abs(i / n)]), r1: rr, ramp, group: 14, tex: (p) => (p.ny < -0.3 ? Math.min(3, p.shade + 1) : p.shade) });
+    }
+  };
+  switch (k) {
     case 'casquette':
-      add('hat', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 1.0), -(y - 1.6))));
-      add('hat2', H((x, y, z) => sdBox(x, y - 2.5, z - 6.2, 3.4, 0.4, 2.2, 0.35)));
+      dome(() => 0.15, 0.7);
+      brim(r * 0.45, 3.4, R, (x, y) => y > 0.15, 0.9);
+      parts.push({ a: at([0, 0, r + 0.6]), r1: 0.6, ramp: R, group: 13 });
       break;
     case 'hautForme':
-      add('hat', H((x, y, z) => sdCyl(x, y - 8.3, z, 4.4, 4.0)));
-      add('hat2', H((x, y, z) => sdCyl(x, y - 4.9, z, 4.5, 0.9)));
-      add('hat', H((x, y, z) => sdCyl(x, y - 4.0, z, 7.4, 0.45)));
+      parts.push({ a: at([0, 0, r * 0.55]), b: at([0, 0, r + 4.6]), r1: 3.3, ramp: R, group: 13,
+        tex: (p) => (p.t > 0.05 && p.t < 0.22 ? det[Math.min(3, p.shade)] : p.shade) });
+      brim(r * 0.5, 5.2, R, () => true, 0.95);
       break;
     case 'chantier':
-      add('hat', H((x, y, z) => Math.max(sdSphere(x, y - 0.6, z, R + 1.2), -(y - 1.4))));
-      add('hat', H((x, y, z) => sdCyl(x, y - 1.6, z - 0.4, R + 2.2, 0.4)));
-      add('hat2', H((x, y, z) => sdBox(x, y - 6.0, z, 0.9, 1.4, 5.2, 0.6)));
+      dome(() => 0.05, 0.85, R, (p, lx) => (Math.abs(lx) < 0.12 ? Math.min(3, p.shade + 1) : p.shade));
+      brim(r * 0.18, 5.0, R, () => true, 0.75);
       break;
     case 'cowboy':
-      add('hat', H((x, y, z) => sdCyl(x, y - 7.0, z, 4.6, 2.6)));
-      add('hat', H((x, y, z) => sdEllipsoid(x, y - 4.4, z, 9.4, 0.8, 8.2)));
-      add('hat2', H((x, y, z) => sdCyl(x, y - 5.3, z, 4.7, 0.6)));
+      parts.push({ a: at([0, 0, r * 0.45]), b: at([0, 0, r + 2.4]), r1: 3.4, r2: 2.8, ramp: R, group: 13,
+        tex: (p) => { const [lx] = local(p); return (p.t > 0.85 && Math.abs(lx) < 0.25) ? Math.max(0, p.shade - 1) : p.shade; } });
+      brim(r * 0.5, 5.8, R, () => true, 1.0, 2.0);
       break;
     case 'bonnet':
-      add('hat', H((x, y, z) => Math.max(sdSphere(x, y, z, R + 0.9), -(y - 1.0))));
-      add('hat2', H((x, y, z) => sdCyl(x, y - 1.6, z, R + 0.8, 0.9)));
-      add('hat2', H((x, y, z) => sdSphere(x, y - 7.6, z, 1.9)));
+      dome(() => -0.05, 0.8, R, (p, lx, ly, lz) => (lz < 0.12 ? det[Math.min(3, p.shade + 1)] : (p.x % 2 ? p.shade : Math.max(0, p.shade - 1))));
+      parts.push({ a: at([0, -0.3, r + 1.7]), r1: 1.5, ramp: WHITE, group: 15 });
       break;
     case 'couronne':
-      add('hat', H((x, y, z) => Math.max(sdCyl(x, y - 5.2, z, 5.2, 1.6), -sdCyl(x, y - 5.2, z, 4.3, 3))));
-      add('hat', H((x, y, z) => {
-        let d = 1e9;
-        for (let i = 0; i < 6; i++) {
-          const a = i * Math.PI / 3;
-          d = Math.min(d, sdSphere(x - Math.sin(a) * 4.8, y - 7.4, z - Math.cos(a) * 4.8, 0.95));
-        }
-        return d;
-      }));
-      add('hat2', H((x, y, z) => sdSphere(x, y - 5.2, z - 5.2, 0.8)));
+      parts.push({ a: at([0, 0, r * 0.55]), b: at([0, 0, r * 0.95]), r1: 3.3, ramp: GOLD, group: 13 });
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * TAU + Math.PI / 2;
+        parts.push({ a: at([Math.cos(a) * 2.9, Math.sin(a) * 2.9, r * 0.9]), b: at([Math.cos(a) * 3.0, Math.sin(a) * 3.0, r + 2.0]), r1: 0.9, r2: 0.5, ramp: GOLD, group: 13 });
+      }
+      parts.push({ a: at([0, 3.2, r * 0.78]), r1: 0.75, ramp: rampOf('#c83444'), group: 15 });
       break;
     case 'toque':
-      add('hat', H((x, y, z) => sdCyl(x, y - 5.6, z, 5.0, 2.4)));
-      add('hat', H((x, y, z) => sdEllipsoid(x, y - 10.0, z, 6.4, 3.4, 6.4)));
+      parts.push({ a: at([0, 0, r * 0.55]), b: at([0, 0, r * 1.1]), r1: 3.6, ramp: WHITE, group: 13 });
+      parts.push({ a: at([0, 0, r + 2.6]), r1: 4.2, ramp: WHITE, group: 15, tex: (p) => (hash(p.x >> 1, p.y, 4) < 0.25 ? Math.max(0, p.shade - 1) : p.shade) });
       break;
     case 'kepi':
-      add('hat', H((x, y, z) => sdCyl(x, y - 5.0, z + 0.3, 6.0, 2.2)));
-      add('hat2', H((x, y, z) => sdCyl(x, y - 3.4, z + 0.3, 6.1, 0.6)));
-      add('hat2', H((x, y, z) => sdBox(x, y - 2.7, z - 6.4, 3.4, 0.4, 1.8, 0.35)));
+      parts.push({ a: at([0, 0, r * 0.45]), b: at([0, -0.3, r + 1.8]), r1: 3.6, r2: 3.9, ramp: R, group: 13,
+        tex: (p) => (p.t < 0.25 ? dark[Math.min(3, p.shade)] : p.t > 0.92 ? Math.min(3, p.shade + 1) : p.shade) });
+      brim(r * 0.42, 3.0, dark, (x, y) => y > 0.3, 0.8);
       break;
     case 'pompier':
-      add('hat', H((x, y, z) => Math.max(sdSphere(x, y - 0.4, z, R + 1.3), -(y - 0.6))));
-      add('hat', H((x, y, z) => Math.max(sdEllipsoid(x, y - 0.4, z + 2.4, R + 2.0, 1.0, R + 2.6), z - 0.5)));
-      add('hat2', H((x, y, z) => sdBox(x, y - 6.4, z, 0.8, 1.2, 5.6, 0.6)));
-      add('hat2', H((x, y, z) => sdBox(x, y - 3.6, z - 6.8, 1.7, 1.6, 0.5, 0.4)));
+      dome(() => -0.1, 0.9, R, (p, lx) => (Math.abs(lx) < 0.15 ? Math.min(3, p.shade + 1) : p.shade));
+      brim(0, 5.0, R, (x, y) => y < 0.2, 0.9);
+      parts.push({ a: at([0, 1.8, r + 0.8]), b: at([0, -2.4, r + 0.9]), r1: 0.8, ramp: GOLD, group: 15 });
       break;
     case 'pirate':
-      add('hat', H((x, y, z) => sdEllipsoid(x, y - 4.6, z, 9.0, 2.2, 7.0)));
-      add('hat', H((x, y, z) => sdEllipsoid(x, y - 6.4, z, 5.0, 2.8, 5.0)));
-      add('hat2', H((x, y, z) => sdSphere(x, y - 5.2, z - 6.6, 1.1)));
+      parts.push({ a: at([0, 0, r * 0.5]), b: at([0, 0, r + 1.7]), r1: 3.4, r2: 3.1, ramp: R, group: 13 });
+      for (let i = 0; i < 3; i++) {
+        const a0 = (i / 3) * TAU + Math.PI / 2, a1 = ((i + 1) / 3) * TAU + Math.PI / 2;
+        parts.push({ a: at([Math.cos(a0) * 5, Math.sin(a0) * 5, r + 1.6]), b: at([Math.cos(a1) * 5, Math.sin(a1) * 5, r + 1.6]), r1: 1.25, ramp: R, group: 14,
+          tex: (p) => (p.ny < -0.5 ? GOLD[Math.min(3, p.shade + 1)] : p.shade) });
+      }
+      parts.push({ a: at([0, 3.4, r + 0.9]), r1: 0.8, ramp: WHITE, group: 15 });
       break;
     case 'melon':
-      add('hat', H((x, y, z) => Math.max(sdSphere(x, y - 2.8, z, R - 0.4), -(y - 2.8))));
-      add('hat', H((x, y, z) => sdCyl(x, y - 3.0, z, R + 0.8, 0.45)));
-      add('hat2', H((x, y, z) => sdCyl(x, y - 3.7, z, R - 0.2, 0.45)));
+      dome(() => 0.2, 1.0, R, (p, lx, ly, lz) => (lz < 0.36 ? Math.max(0, p.shade - 1) : p.shade));
+      brim(r * 0.5, 4.6, R, () => true, 0.8, 0.8);
       break;
-    default: break;
-  }
-  return { parts: P, HC, R };
-}
-
-// Matériau final selon le point touché (coordonnées locales du perso)
-function materialColor(m, cfg, x, y, z, ctx) {
-  switch (m) {
-    case 'head':
-    case 'skin': return cfg.skin;
-    case 'hair': return cfg.hairColor;
-    case 'beard': return cfg.hairColor;
-    case 'hat': return cfg.hatColor;
-    case 'hat2': {
-      if (cfg.hat === 'couronne') return '#e03a5a';
-      if (cfg.hat === 'pompier' || cfg.hat === 'kepi') return '#f2c43a';
-      if (cfg.hat === 'chantier') return cfg.hatColor;
-      if (cfg.hat === 'pirate') return '#f4f1ea';
-      return cfg.detail;
-    }
-    case 'shoes': return cfg.shoes;
-    case 'pants': {
-      const yy = y - ctx.bob;
-      if (yy > 9.6 && yy < 10.8 && !['salopette', 'robe'].includes(cfg.top)) return '#2a2420';
-      if (cfg.top === 'salopette') return cfg.detail;
-      if (cfg.top === 'tablier' && z > 1.6 && Math.abs(x) < 4.2 && yy > 5.5) return '#f4f1ea';
-      return cfg.pants;
-    }
-    case 'arm': return cfg.top === 'salopette' || cfg.top === 'robe' ? cfg.shirt : cfg.shirt;
-    case 'torso': {
-      const yy = y - ctx.bob, ax = Math.abs(x);
-      const front = z > 1.2;
-      switch (cfg.top) {
-        case 'cravate':
-          if (front && yy > 17.4 && ax < 2.6 && ax > 0.8) return '#f4f1ea';
-          if (front && ax < 0.95 && yy > 12.4 && yy < 18.8) return cfg.detail;
-          break;
-        case 'boutons':
-          if (front && ax < 0.5 && (Math.floor(yy) % 3 === 0) && yy > 12 && yy < 19) return cfg.detail;
-          break;
-        case 'rayures':
-          if (Math.floor(yy / 1.5) % 2 === 0) return cfg.detail;
-          break;
-        case 'gilet':
-          if (ax > 1.1 || z < 0) return cfg.detail;
-          break;
-        case 'salopette':
-          if (yy < 11.5) return cfg.detail;
-          if (front && ax < 3.0 && yy < 17.0) return cfg.detail;
-          if (ax > 2.0 && ax < 3.1 && (front || z < -1.2)) return cfg.detail;
-          break;
-        case 'tablier':
-          if (front && ax < 3.8 && yy < 16.5) return '#f4f1ea';
-          if (front && ax < 2.4 && yy >= 16.5) return '#f4f1ea';
-          break;
-        case 'bretelles':
-          if (ax > 1.7 && ax < 2.8 && (front || z < -1.2)) return cfg.detail;
-          break;
-        case 'col':
-          if (front && yy > 19.4 - (2.6 - ax) * 1.4 && ax < 2.6) return cfg.detail;
-          break;
-        case 'insigne':
-          if (front && x > 1.2 && x < 3.2 && yy > 15.6 && yy < 17.8) return '#f2c43a';
-          if (yy < 11.6) return cfg.detail;
-          break;
-        case 'robe':
-          if (yy < 12.2 && yy > 11.2) return cfg.detail;
-          break;
-        default: break;
-      }
-      return cfg.shirt;
-    }
-    default: return '#ff00ff';
   }
 }
-
-// ---------- Rendu ----------
-function poseFor(anim, frame) {
-  if (anim === 'walk') {
-    const ph = (frame / 4) * Math.PI * 2;
-    const s = Math.sin(ph);
-    return { leg: s * 0.55, arm: s * 0.6, bob: (frame % 2 === 1) ? 0.9 : 0 };
-  }
-  // repos : légère respiration
-  return { leg: 0, arm: 0, bob: frame === 1 ? 0.5 : 0 };
-}
-
-const LIGHT = (() => { const l = [-0.55, 0.65, 0.55]; const n = Math.hypot(...l); return l.map(v => v / n); })();
 
 export function renderFigureFrame(cfg, dirIndex, anim = 'idle', frame = 0) {
-  const pose = poseFor(anim, frame);
-  const { parts, HC, R } = buildParts(cfg, pose);
-  const yaw = DIR_YAW[dirIndex];
-  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
-  const W = FRAME_W, Hh = FRAME_H;
-  const N = W * Hh;
-  const matIdx = new Int16Array(N).fill(-1);
-  const depth = new Float32Array(N).fill(-1e9);
-  const col = new Array(N);
-  const lvl = new Int8Array(N);
-  const matName = new Array(N);
-
-  // vue -> local
-  const toLocal = (vx, vy, vz) => {
-    const y = vy * cp + vz * sp;
-    const zp = -vy * sp + vz * cp;
-    const x = vx * cy - zp * sy;
-    const z = vx * sy + zp * cy;
-    return [x, y, z];
-  };
-  const toView = (x, y, z) => {
-    const xv = x * cy + z * sy;
-    const zp = -x * sy + z * cy;
-    const yv = y * cp - zp * sp;
-    const zv = y * sp + zp * cp;
-    return [xv, yv, zv];
-  };
-  const sdf = (x, y, z) => {
-    let best = 1e9, bi = -1;
-    for (let i = 0; i < parts.length; i++) {
-      const d = parts[i].d(x, y, z);
-      if (d < best) { best = d; bi = i; }
-    }
-    return [best, bi];
-  };
-  const dirL = toLocal(0, 0, -1);
-
-  for (let py = 0; py < Hh; py++) {
-    for (let px = 0; px < W; px++) {
-      const vx = px + 0.5 - ANCHOR_X;
-      const vy = ANCHOR_Y - (py + 0.5);
-      let [ox, oy, oz] = toLocal(vx, vy, 24);
-      let t = 0, hit = -1;
-      for (let s = 0; s < 48 && t < 50; s++) {
-        const x = ox + dirL[0] * t, y = oy + dirL[1] * t, z = oz + dirL[2] * t;
-        const [d, bi] = sdf(x, y, z);
-        if (d < 0.05) { hit = bi; break; }
-        t += Math.max(d, 0.05);
-      }
-      if (hit < 0) continue;
-      const i = py * W + px;
-      const x = ox + dirL[0] * t, y = oy + dirL[1] * t, z = oz + dirL[2] * t;
-      // normale
-      const e = 0.12;
-      const nx = sdf(x + e, y, z)[0] - sdf(x - e, y, z)[0];
-      const ny = sdf(x, y + e, z)[0] - sdf(x, y - e, z)[0];
-      const nz = sdf(x, y, z + e)[0] - sdf(x, y, z - e)[0];
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      const [vnx, vny, vnz] = toView(nx / nl, ny / nl, nz / nl);
-      const dif = vnx * LIGHT[0] + vny * LIGHT[1] + vnz * LIGHT[2];
-      const m = parts[hit].m;
-      matIdx[i] = hit;
-      depth[i] = 24 - t;
-      col[i] = materialColor(m, cfg, x, y, z, pose);
-      lvl[i] = dif > 0.62 ? 3 : dif > -0.05 ? 2 : 1;
-      matName[i] = m;
-    }
-  }
-
-  // Lignes internes : pixel plus loin qu'un voisin d'une autre pièce -> ombre
-  const out = new Uint8ClampedArray(N * 4);
-  const finalLvl = Int8Array.from(lvl);
-  for (let py = 0; py < Hh; py++) for (let px = 0; px < W; px++) {
-    const i = py * W + px;
-    if (matIdx[i] < 0) continue;
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const qx = px + dx, qy = py + dy;
-      if (qx < 0 || qy < 0 || qx >= W || qy >= Hh) continue;
-      const j = qy * W + qx;
-      if (matIdx[j] >= 0 && depth[j] - depth[i] > 1.6 && col[j] !== col[i]) { finalLvl[i] = col[i] === cfg.skin ? 1 : 0; break; }
-      if (matIdx[j] >= 0 && depth[j] - depth[i] > 2.4) { finalLvl[i] = Math.min(finalLvl[i], 1); }
-    }
-  }
-  for (let i = 0; i < N; i++) {
-    if (matIdx[i] < 0) continue;
-    const c = ramp(col[i])[finalLvl[i]];
-    out[i * 4] = c[0]; out[i * 4 + 1] = c[1]; out[i * 4 + 2] = c[2]; out[i * 4 + 3] = 255;
-  }
-
-  // ---- Visage (traits dessinés pixel par pixel, cachés s'ils sont derrière) ----
-  const plot = (lx, ly, lz, rgb, onlyMats) => {
-    const [vx, vy, vz] = toView(lx, ly, lz);
-    const px = Math.floor(vx + ANCHOR_X), py = Math.floor(ANCHOR_Y - vy);
-    if (px < 0 || py < 0 || px >= W || py >= Hh) return;
-    const i = py * W + px;
-    if (matIdx[i] < 0) return;
-    const m = matName[i];
-    if (onlyMats && !onlyMats.includes(m)) return;
-    if (Math.abs(depth[i] - vz) > 1.4) return;
-    out[i * 4] = rgb[0]; out[i * 4 + 1] = rgb[1]; out[i * 4 + 2] = rgb[2]; out[i * 4 + 3] = 255;
-  };
-  const onHead = (dx, dy, dz, r = R) => {
-    const n = Math.hypot(dx, dy, dz);
-    return [HC[0] + dx / n * r, HC[1] + dy / n * r, HC[2] + dz / n * r];
-  };
-  const black = [28, 22, 30];
-  const faceMats = ['head'];
-  for (const s of [-1, 1]) {
-    const [ex, ey, ez] = onHead(s * 0.36, 0.1, 0.93);
-    plot(ex, ey, ez, black, faceMats);
-    plot(ex, ey - 1, ez, black, faceMats);
-    if (cfg.face === 'cils') {
-      const [lx, ly, lz] = onHead(s * 0.52, 0.26, 0.82);
-      plot(lx, ly, lz, black, faceMats);
-    }
-    if (cfg.face === 'sourcils' || cfg.face === 'classique') {
-      const hc = ramp(cfg.hairColor)[cfg.face === 'sourcils' ? 0 : 1];
-      for (const off of cfg.face === 'sourcils' ? [0.24, 0.42, 0.56] : [0.28, 0.44]) {
-        const [bx, by, bz] = onHead(s * off, 0.36, 0.9);
-        plot(bx, by, bz, hc, faceMats);
-      }
-    }
-    if (cfg.face === 'lunettes') {
-      const frame = [30, 30, 40];
-      for (const [ax, ay] of [[0.22, 0.1], [0.5, 0.1], [0.36, 0.27], [0.36, -0.08]]) {
-        const [gx, gy, gz] = onHead(s * ax, ay, 0.92, R + 0.3);
-        plot(gx, gy, gz, frame, ['head', 'hair', 'beard']);
-      }
-      const [bx, by, bz] = onHead(0, 0.12, 1, R + 0.3);
-      plot(bx, by, bz, frame, ['head']);
-    }
-    if (cfg.face === 'rousseur') {
-      const [fx, fy, fz] = onHead(s * 0.46, -0.18, 0.87);
-      plot(fx, fy, fz, ramp(cfg.skin)[0].map((v, k) => Math.round((v + ramp(cfg.skin)[1][k]) / 2)), faceMats);
-    }
-  }
-  // Sourire
-  const mouth = [120, 42, 40];
-  const wide = cfg.face === 'joyeux' ? 0.34 : 0.24;
-  for (let a = -wide; a <= wide + 1e-6; a += 0.06) {
-    const [mx, my, mz] = onHead(a, -0.4 + 1.5 * a * a, 0.9);
-    plot(mx, my, mz, mouth, ['head', 'beard']);
-  }
-
-  // ---- Contour extérieur (sélectif : couleur sombre du voisin) ----
-  const final = new Uint8ClampedArray(out);
-  for (let py = 0; py < Hh; py++) for (let px = 0; px < W; px++) {
-    const i = py * W + px;
-    if (out[i * 4 + 3]) continue;
-    let nb = -1;
-    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
-      const qx = px + dx, qy = py + dy;
-      if (qx < 0 || qy < 0 || qx >= W || qy >= Hh) continue;
-      const j = qy * W + qx;
-      if (out[j * 4 + 3]) { nb = j; break; }
-    }
-    if (nb >= 0) {
-      const c = ramp(col[nb] || '#333333')[0];
-      final[i * 4] = Math.round(c[0] * 0.55); final[i * 4 + 1] = Math.round(c[1] * 0.55); final[i * 4 + 2] = Math.round(c[2] * 0.6); final[i * 4 + 3] = 255;
-    }
-  }
-  return new ImageData(final, W, Hh);
+  return renderModel(buildParts(cfg, poseFor(anim, frame)), { w: FRAME_W, h: FRAME_H, ox: ANCHOR_X, oy: ANCHOR_Y, facing: facingOf(dirIndex), scale: 1 });
 }
 
-// ---------- Planche de sprites (8 directions x [repos 2 + marche 4]) ----------
-export const ANIMS = { idle: { start: 0, count: 2 }, walk: { start: 2, count: 4 } };
-export const COLS = 6;
+// ---------- Planche de sprites (8 directions x [repos 2 + marche 6]) ----------
+export const ANIMS = { idle: { start: 0, count: 2 }, walk: { start: 2, count: WALK_N } };
+export const COLS = 2 + WALK_N;
+
+// Colonne de la planche pour un état et un temps donnés.
+export function frameCol(moving, t) {
+  return moving ? 2 + (Math.floor(t * 9) % WALK_N) : Math.floor(t * 1.6) % 2;
+}
 
 export function configKey(cfg) {
   return ['skin', 'hair', 'hairColor', 'beard', 'face', 'hat', 'hatColor', 'top', 'shirt', 'detail', 'pants', 'shoes', 'pixellab'].map(k => cfg[k]).join('|');
@@ -617,19 +435,17 @@ export class FigureSheet {
     this.ctx = this.canvas.getContext('2d');
     this.done = new Array(8 * COLS).fill(false);
     this.todo = [];
-    // ordre : directions vues le plus souvent d'abord
-    for (const d of [0, 2, 6, 4, 1, 7, 3, 5]) for (let c = 0; c < COLS; c++) this.todo.push([d, c]);
+    for (const d of [0, 1, 7, 2, 6, 3, 5, 4]) for (let c = 0; c < COLS; c++) this.todo.push([d, c]);
   }
   renderCell(d, c) {
     const idx = d * COLS + c;
     if (this.done[idx]) return;
     const anim = c < 2 ? 'idle' : 'walk';
     const f = c < 2 ? c : c - 2;
-    const img = renderFigureFrame(this.cfg, d, anim, f);
-    this.ctx.putImageData(img, c * FRAME_W, d * FRAME_H);
+    const b = renderFigureFrame(this.cfg, d, anim, f);
+    this.ctx.putImageData(new ImageData(b.data, b.w, b.h), c * FRAME_W, d * FRAME_H);
     this.done[idx] = true;
   }
-  // Fait au plus `budgetMs` de travail
   work(budgetMs) {
     const t0 = performance.now();
     while (this.todo.length && performance.now() - t0 < budgetMs) {
@@ -649,7 +465,6 @@ export function getSheet(cfg) {
   return s;
 }
 
-// File de rendu en tâche de fond partagée
 export function pumpSheets(budgetMs = 4) {
   const t0 = performance.now();
   for (const s of sheetCache.values()) {

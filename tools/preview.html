@@ -13,7 +13,7 @@ const off = document.createElement('canvas'); off.width = FRAME_W; off.height = 
 const ox = off.getContext('2d');
 x.imageSmoothingEnabled = false;
 rows.slice(ROWOFF, ROWOFF+NR).forEach((cfg, r) => { for (let d = 0; d < 8; d++) {
-  ox.putImageData(renderFigureFrame(cfg, d, r % 3 === 2 ? 'walk' : 'idle', r % 3 === 2 ? 1 : 0), 0, 0);
+  { const b = renderFigureFrame(cfg, d, r % 3 === 2 ? 'walk' : 'idle', r % 3 === 2 ? 1 : 0); ox.clearRect(0, 0, FRAME_W, FRAME_H); ox.putImageData(new ImageData(b.data, b.w, b.h), 0, 0); }
   const col = r % 2 === 0 ? d : d; const sx = (d + (r % 2) * 0) ;
   x.drawImage(off, (d) * FRAME_W * S / 2 + (r % 2) * FRAME_W * 4 * S / 2 * 0, Math.floor(r) * FRAME_H * S / 2, FRAME_W * S / 2, FRAME_H * S / 2);
 }});

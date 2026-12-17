@@ -1,5 +1,7 @@
-import { World, TILE, mulberry32, T } from './world.js';
-import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, COLS, randomConfig, DEFAULT_CONFIG } from './figure.js';
+import { World, TILE, mulberry32, T, toCanvas } from './world.js';
+import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, randomConfig, DEFAULT_CONFIG } from './figure.js';
+import { shadowBuffer, coinFrames } from './sprites.js';
+import { hash } from './raster.js';
 import { Creator } from './creator.js';
 import { loadPixelLab, pixelLabFrame } from './pixellab.js';
 import { Input } from './input.js';
@@ -14,23 +16,36 @@ const LINES = [
   "L'école finit à 16h30.", "Tu devrais passer à L'Atelier pour changer de look !", "Ombicity, c'est la plus belle ville du monde.",
 ];
 
+// Direction (0=S,1=SE,2=E,3=NE,4=N,5=NO,6=O,7=SO) d'un vecteur dans le plan caméra (dx = droite, dy = vers la caméra).
 const DIR_FROM_VEC = (dx, dy) => {
-  // 0=S,1=SE,2=E,3=NE,4=N,5=NO,6=O,7=SO
-  const a = Math.atan2(dx, dy); // 0 = vers le bas
+  const a = Math.atan2(dx, dy);
   let i = Math.round(a / (Math.PI / 4));
-  i = ((i % 8) + 8) % 8;
-  return i;
+  return ((i % 8) + 8) % 8;
 };
+// vecteur monde (du, dv) -> plan caméra
+const DIR_FROM_WORLD = (du, dv) => DIR_FROM_VEC(du - dv, du + dv);
+// Monde -> écran (isométrique 2:1)
+const isoX = (u, v) => u - v;
+const isoY = (u, v) => (u + v) / 2;
+// A doit-il être dessiné avant B ? (emprises au sol [u0, u1, v0, v1])
+function behind(A, B) {
+  const a = A.fp, b = B.fp;
+  if (a[1] <= b[0]) return true; if (b[1] <= a[0]) return false;
+  if (a[3] <= b[2]) return true; if (b[3] <= a[2]) return false;
+  return a[0] + a[1] + a[2] + a[3] < b[0] + b[1] + b[2] + b[3];
+}
 
 class Ombi {
   constructor(cfg, x, y, name) {
     this.cfg = cfg; this.x = x; this.y = y; this.dir = 0; this.moving = false; this.t = Math.random() * 10;
     this.name = name; this.sheet = getSheet(cfg); this.say = null; this.sayT = 0;
-    this.speed = 52;
+    this.speed = 34;
     this.ai = { t: 0, vx: 0, vy: 0 };
   }
   setConfig(cfg) { this.cfg = cfg; this.sheet = getSheet(cfg); }
 }
+
+function overlap(a, b) { return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; }
 
 export class Game {
   constructor(canvas) {
@@ -41,9 +56,9 @@ export class Game {
     this.cam = { x: 0, y: 0 };
     this.time = 0.3; // 0..1 (0.25 = matin, 0.5 midi, 0.8 soir)
     this.load();
-    const sp = this.findSpawn(19 * TILE + 120, 22 * TILE);
+    const sp = this.findSpawn(26 * TILE, 22 * TILE);
     this.player = new Ombi(this.save.player, sp[0], sp[1], 'Moi');
-    this.player.speed = 78;
+    this.player.speed = 56;
     const Q = new URLSearchParams(location.search);
     if (Q.has('x')) { const s2 = this.findSpawn(+Q.get('x') * TILE, +Q.get('y') * TILE); this.player.x = s2[0]; this.player.y = s2[1]; }
     if (Q.has('t')) this.time = +Q.get('t');
@@ -52,7 +67,7 @@ export class Game {
     const names = ['Léa', 'Hugo', 'Nina', 'Tom', 'Jade', 'Lucas', 'Zoé', 'Malo', 'Inès', 'Noah', 'Lina', 'Sacha', 'Rose', 'Gabin', 'Alma', 'Paul', 'Mila', 'Adam', 'Iris', 'Jules', 'Elsa', 'Nils', 'Yara', 'Oscar', 'Lou', 'Basile', 'Anna', 'Marius'];
     for (let i = 0; i < 40; i++) {
       const [tx, ty] = this.world.spawnPoints[Math.floor(R() * this.world.spawnPoints.length)];
-      this.npcs.push(new Ombi(randomConfig(R), tx * TILE + 8, ty * TILE + 10, names[i % names.length]));
+      this.npcs.push(new Ombi(randomConfig(R), tx * TILE + 8, ty * TILE + 8, names[i % names.length]));
     }
     // pièces
     this.coins = [];
@@ -60,16 +75,18 @@ export class Game {
     for (let i = 0; i < 60; i++) {
       const [tx, ty] = this.world.spawnPoints[Math.floor(CR() * this.world.spawnPoints.length)];
       const id = `c${i}`;
-      if (!this.save.coinsTaken.includes(id)) this.coins.push({ id, x: tx * TILE + 8, y: ty * TILE + 10 });
+      if (!this.save.coinsTaken.includes(id)) this.coins.push({ id, x: tx * TILE + 8, y: ty * TILE + 8 });
     }
     // pièces sur la plage (bonus)
     for (let i = 0; i < 15; i++) {
       const x = 2 + Math.floor(CR() * (this.world.w - 4)), y = this.world.h - 8 + Math.floor(CR() * 3);
       if (this.world.t(x, y) !== T.SAND) continue;
       const id = `p${i}`;
-      if (!this.save.coinsTaken.includes(id)) this.coins.push({ id, x: x * TILE + 8, y: y * TILE + 10 });
+      if (!this.save.coinsTaken.includes(id)) this.coins.push({ id, x: x * TILE + 8, y: y * TILE + 8 });
     }
     this.totalCoins = 75;
+    this.shadow = toCanvas(shadowBuffer(6, 3));
+    this.coinImgs = coinFrames().map(toCanvas);
     this.creator = new Creator(this);
     this.ui();
     this.resize();
@@ -94,7 +111,7 @@ export class Game {
     let best = null, bd = 1e18;
     for (const [tx, ty] of this.world.spawnPoints) {
       const d = (tx * TILE - x) ** 2 + (ty * TILE - y) ** 2;
-      if (d < bd) { bd = d; best = [tx * TILE + 8, ty * TILE + 10]; }
+      if (d < bd) { bd = d; best = [tx * TILE + 8, ty * TILE + 8]; }
     }
     return best;
   }
@@ -102,9 +119,8 @@ export class Game {
   resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const W = innerWidth, H = innerHeight;
-    // échelle entière : ~220 pixels d'art en hauteur
-    const target = 220;
-    this.scale = Math.max(2, Math.round((H * dpr) / target));
+    // échelle entière : la plus petite dimension de l'écran ≈ 240 pixels de jeu
+    this.scale = Math.max(1, Math.round((Math.min(W, H) * dpr) / 240));
     this.vw = Math.ceil((W * dpr) / this.scale);
     this.vh = Math.ceil((H * dpr) / this.scale);
     this.cv.width = this.vw; this.cv.height = this.vh;
@@ -180,13 +196,13 @@ export class Game {
     for (const b of this.world.buildings) {
       if (b.kind !== 'atelier') continue;
       const dx = (b.doorTile[0] * TILE + 8) - p.x, dy = (b.doorTile[1] * TILE + 4) - p.y;
-      if (dx * dx + dy * dy < 30 * 30) {
+      if (dx * dx + dy * dy < 26 * 26) {
         this.creator.open(p.cfg, cfg => { p.setConfig(cfg); this.save.player = cfg; this.persist(); });
         return;
       }
     }
     // habitant le plus proche
-    let best = null, bd = 34 * 34;
+    let best = null, bd = 26 * 26;
     for (const n of this.npcs) {
       const d = (n.x - p.x) ** 2 + (n.y - p.y) ** 2;
       if (d < bd) { bd = d; best = n; }
@@ -197,7 +213,7 @@ export class Game {
 
   talkTo(n) {
     const p = this.player;
-    n.dir = DIR_FROM_VEC(p.x - n.x, p.y - n.y);
+    n.dir = DIR_FROM_WORLD(p.x - n.x, p.y - n.y);
     n.ai.t = 3; n.ai.vx = 0; n.ai.vy = 0; n.moving = false;
     n.say = LINES[Math.floor(Math.random() * LINES.length)]; n.sayT = 4;
     if (!this.save.talked.includes(n.name + this.npcs.indexOf(n))) { this.save.talked.push(n.name + this.npcs.indexOf(n)); this.persist(); }
@@ -234,10 +250,13 @@ export class Game {
     const mag = Math.hypot(ix, iy);
     if (mag > 0.15 && !this.paused) {
       const sp = p.speed * Math.min(1, mag) * (this.input.run ? 1.6 : 1);
-      this.moveEntity(p, ix / mag * sp, iy / mag * sp, dt);
+      // le joystick est dans le plan caméra : droite écran = (+u, -v), haut écran = (-u, -v)
+      let du = (iy + ix) / 2, dv = (iy - ix) / 2;
+      const dl = Math.hypot(du, dv) || 1; du /= dl; dv /= dl;
+      this.moveEntity(p, du * sp, dv * sp, dt);
       p.dir = DIR_FROM_VEC(ix, iy);
       p.moving = true;
-      p.t += dt * sp / 52;
+      p.t += dt * sp / 56;
     } else { p.moving = false; p.t += dt; }
 
     for (const n of this.npcs) {
@@ -245,113 +264,185 @@ export class Game {
       if (n.ai.t <= 0) {
         if (Math.random() < 0.4) { n.ai.vx = 0; n.ai.vy = 0; n.ai.t = 1 + Math.random() * 3; }
         else {
-          const d = Math.floor(Math.random() * 8), a = d * Math.PI / 4;
-          n.ai.vx = Math.sin(a); n.ai.vy = Math.cos(a); n.ai.t = 1 + Math.random() * 3;
+          const a = Math.floor(Math.random() * 8) * Math.PI / 4;
+          n.ai.vx = Math.cos(a); n.ai.vy = Math.sin(a); n.ai.t = 1 + Math.random() * 3;
         }
       }
       if (n.ai.vx || n.ai.vy) {
         // reste sur les zones piétonnes
         const tx = Math.floor((n.x + n.ai.vx * 10) / TILE), ty = Math.floor((n.y + n.ai.vy * 10) / TILE);
         const t = this.world.t(tx, ty);
-        if (t === T.ROAD || t === T.WATER || !this.moveEntity(n, n.ai.vx * 32, n.ai.vy * 32, dt)) { n.ai.t = 0; n.moving = false; }
-        else { n.moving = true; n.dir = DIR_FROM_VEC(n.ai.vx, n.ai.vy); }
+        if (t === T.ROAD || t === T.WATER || !this.moveEntity(n, n.ai.vx * n.speed, n.ai.vy * n.speed, dt)) { n.ai.t = 0; n.moving = false; }
+        else { n.moving = true; n.dir = DIR_FROM_WORLD(n.ai.vx, n.ai.vy); }
       } else n.moving = false;
       n.t += dt;
     }
     // pièces
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const c = this.coins[i];
-      if ((c.x - p.x) ** 2 + (c.y - p.y) ** 2 < 11 * 11) {
+      if ((c.x - p.x) ** 2 + (c.y - p.y) ** 2 < 9 * 9) {
         this.coins.splice(i, 1);
         this.save.coins++; this.save.coinsTaken.push(c.id); this.persist();
-        this.sparks.push({ x: c.x, y: c.y - 8, t: 0.5 });
+        this.sparks.push({ x: c.x, y: c.y, t: 0.5 });
         if (this.save.coins === this.totalCoins) this.toast('🏆 Toutes les pièces trouvées !');
       }
     }
     for (let i = this.sparks.length - 1; i >= 0; i--) { this.sparks[i].t -= dt; if (this.sparks[i].t <= 0) this.sparks.splice(i, 1); }
     // caméra
-    this.cam.x = Math.round(Math.max(0, Math.min(this.world.w * TILE - this.vw, p.x - this.vw / 2)));
-    this.cam.y = Math.round(Math.max(0, Math.min(this.world.h * TILE - this.vh, p.y - 20 - this.vh / 2)));
+    const W = this.world, gx0 = -W.groundOX, gy0 = -W.groundOY;
+    const cx = isoX(p.x, p.y) - this.vw / 2, cy = isoY(p.x, p.y) - 14 - this.vh / 2;
+    this.cam.x = Math.round(Math.max(gx0, Math.min(gx0 + W.ground.width - this.vw, cx)));
+    this.cam.y = Math.round(Math.max(gy0 - 40, Math.min(gy0 + W.ground.height - this.vh, cy)));
     if (Math.floor(this.t * 2) !== this.hudTick) { this.hudTick = Math.floor(this.t * 2); this.updateHud(); }
   }
 
   // ---------- Rendu ----------
-  drawOmbi(g, e) {
-    const col = e.moving ? 2 + (Math.floor(e.t * 8) % 4) : Math.floor(e.t * 1.5) % 2;
-    const x = Math.round(e.x - this.cam.x), y = Math.round(e.y - this.cam.y);
-    // ombre
-    g.fillStyle = 'rgba(20,30,40,.28)';
-    g.fillRect(x - 6, y - 1, 12, 3); g.fillRect(x - 4, y - 2, 8, 5);
+  drawOmbi(g, e, alpha = 1) {
+    const sx = Math.round(isoX(e.x, e.y) - this.cam.x), sy = Math.round(isoY(e.x, e.y) - this.cam.y);
+    if (alpha === 1) g.drawImage(this.shadow, sx - this.shadow.ox, sy - this.shadow.oy);
     const pl = pixelLabFrame(e.cfg, e.dir, e.moving ? 'walk' : 'idle', e.t);
-    if (pl) { g.drawImage(pl.img, pl.sx, pl.sy, pl.w, pl.h, x - pl.ax, y - pl.ay, pl.w, pl.h); return; }
-    e.sheet.ensure(e.dir, col);
-    g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, x - ANCHOR_X, y - ANCHOR_Y, FRAME_W, FRAME_H);
+    if (alpha !== 1) g.globalAlpha = alpha;
+    if (pl) g.drawImage(pl.img, pl.sx, pl.sy, pl.w, pl.h, sx - pl.ax, sy - pl.ay, pl.w, pl.h);
+    else {
+      const col = frameCol(e.moving, e.t);
+      e.sheet.ensure(e.dir, col);
+      g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H);
+    }
+    g.globalAlpha = 1;
+  }
+
+  // Dessine une image (canvas avec ancre ox/oy) à la position monde (u, v).
+  blitAt(g, img, u, v) {
+    g.drawImage(img, Math.round(isoX(u, v) - this.cam.x - img.ox), Math.round(isoY(u, v) - this.cam.y - img.oy));
+  }
+
+  visibleTiles(fn) {
+    // tuiles dont le centre est à l'écran (marge d'une tuile)
+    const W = this.world, cx = this.cam.x, cy = this.cam.y;
+    const corners = [[cx - 32, cy - 32], [cx + this.vw + 32, cy - 32], [cx - 32, cy + this.vh + 32], [cx + this.vw + 32, cy + this.vh + 32]];
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [X, Y] of corners) { const u = Y + X / 2, v = Y - X / 2; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    for (let ty = Math.max(0, Math.floor(v0 / TILE)); ty <= Math.min(W.h - 1, Math.floor(v1 / TILE)); ty++)
+      for (let tx = Math.max(0, Math.floor(u0 / TILE)); tx <= Math.min(W.w - 1, Math.floor(u1 / TILE)); tx++) {
+        const sx = isoX(tx * TILE + 8, ty * TILE + 8) - cx, sy = isoY(tx * TILE + 8, ty * TILE + 8) - cy;
+        if (sx < -24 || sx > this.vw + 24 || sy < -16 || sy > this.vh + 16) continue;
+        fn(tx, ty, sx, sy);
+      }
   }
 
   render() {
-    const g = this.ctx, W = this.world, cx = this.cam.x, cy = this.cam.y;
-    g.drawImage(W.ground, cx, cy, this.vw, this.vh, 0, 0, this.vw, this.vh);
-    // reflets animés de l'eau
-    const t = this.t;
-    g.fillStyle = 'rgba(220,240,255,.55)';
-    const tx0 = Math.floor(cx / TILE), ty0 = Math.floor(cy / TILE);
-    for (let ty = ty0; ty < ty0 + this.vh / TILE + 2; ty++) for (let tx = tx0; tx < tx0 + this.vw / TILE + 2; tx++) {
-      if (W.t(tx, ty) !== T.WATER || ty >= W.h || tx >= W.w) continue;
-      const ph = Math.sin(t * 1.6 + tx * 0.9 + ty * 1.7);
-      if (ph > 0.3) g.fillRect(tx * TILE - cx + 3 + Math.round(ph * 3), ty * TILE - cy + 6 + ((tx + ty) % 3) * 3, 4, 1);
-    }
-    // objets triés par profondeur
-    const vis = [];
-    const inView = (x, y, m = 80) => x > cx - m && x < cx + this.vw + m && y > cy - m && y < cy + this.vh + 160;
-    for (const b of W.buildings) if (inView(b.px + b.w * 8, b.py, b.w * 16)) vis.push({ y: b.py, b });
-    for (const p of W.props) if (inView(p.x, p.y)) vis.push({ y: p.flat ? p.y - 1000 : p.y, p });
-    for (const n of this.npcs) if (inView(n.x, n.y)) vis.push({ y: n.y, e: n });
-    vis.push({ y: this.player.y, e: this.player });
-    for (const c of this.coins) if (inView(c.x, c.y)) vis.push({ y: c.y, c });
-    vis.sort((a, b) => a.y - b.y);
-    for (const v of vis) {
-      if (v.b) g.drawImage(v.b.sprite, v.b.px - cx, v.b.py - v.b.sprite.height - cy);
-      else if (v.p) {
-        const p = v.p;
-        g.drawImage(p.sprite, Math.round(p.x - p.ox - cx), Math.round(p.y - p.oy - cy));
-        if (p.anim === 'fountain') {
-          g.fillStyle = '#e0f4ff';
-          for (let i = 0; i < 4; i++) { const a = t * 3 + i * 1.6; g.fillRect(Math.round(p.x - cx + Math.sin(a) * 6), Math.round(p.y - p.oy - cy + 4 + ((t * 20 + i * 5) % 10)), 1, 1); }
-        }
-      } else if (v.e) this.drawOmbi(g, v.e);
-      else if (v.c) {
-        const c = v.c, x = Math.round(c.x - cx), y = Math.round(c.y - cy - 6 + Math.sin(t * 4 + c.x) * 1.5);
-        const w = Math.max(1, Math.round(Math.abs(Math.cos(t * 3 + c.x)) * 4));
-        g.fillStyle = 'rgba(20,30,40,.25)'; g.fillRect(x - 3, Math.round(c.y - cy), 6, 2);
-        g.fillStyle = '#a8731a'; g.fillRect(x - w - 1, y - 4, w * 2 + 2, 9);
-        g.fillStyle = '#f2c43a'; g.fillRect(x - w, y - 3, w * 2, 7);
-        g.fillStyle = '#fff3b0'; g.fillRect(x - w, y - 3, 1, 3);
+    const g = this.ctx, W = this.world, cx = this.cam.x, cy = this.cam.y, t = this.t || 0;
+    g.fillStyle = '#10202e';
+    g.fillRect(0, 0, this.vw, this.vh);
+    g.drawImage(W.ground, -W.groundOX - cx, -W.groundOY - cy);
+    // eau : reflets qui scintillent (pixels nets, 4 images par seconde environ)
+    const wf = Math.floor(t * 3);
+    this.visibleTiles((tx, ty, sx, sy) => {
+      if (W.t(tx, ty) !== T.WATER) return;
+      for (let k = 0; k < 3; k++) {
+        const ph = hash(tx * 3 + k, ty, wf + k * 7);
+        if (ph > 0.42) continue;
+        const lu = 2 + hash(tx, ty * 5 + k, 3) * 12, lv = 2 + hash(tx * 7 + k, ty, 4) * 12;
+        const x = Math.round(sx + lu - lv), y = Math.round(sy - 8 + (lu + lv) / 2);
+        g.fillStyle = ph < 0.12 ? '#e8f6ff' : '#8cc6ee';
+        g.fillRect(x, y, ph < 0.2 ? 3 : 2, 1);
       }
+    });
+    const inView = (sx, sy, w, h) => sx + w > -8 && sx < this.vw + 8 && sy + h > -8 && sy < this.vh + 8;
+    // décor plat (marelle, serviettes) : au sol, sous tout le reste
+    for (const p of W.props) if (p.flat) {
+      const img = p.frames[0].img, sx = isoX(p.u, p.v) - cx - img.ox, sy = isoY(p.u, p.v) - cy - img.oy;
+      if (inView(sx, sy, img.width, img.height)) g.drawImage(img, Math.round(sx), Math.round(sy));
     }
+    // objets à trier
+    const list = [];
+    const swayT = t * 1.3;
+    for (const b of W.buildings) {
+      const sx = isoX(b.u, b.v) - cx - b.img.ox, sy = isoY(b.u, b.v) - cy - b.img.oy;
+      if (inView(sx, sy, b.img.width, b.img.height)) list.push({ fp: b.fp, box: [sx, sy, sx + b.img.width, sy + b.img.height], draw: () => g.drawImage(b.img, Math.round(sx), Math.round(sy)), b });
+    }
+    for (const p of W.props) {
+      if (p.flat) continue;
+      const fr = p.frames.length > 1 ? p.frames[Math.floor(swayT + p.phase + Math.sin(t * 0.4 + p.u * 0.01) * 0.3) & 3] : p.frames[0];
+      const img = fr.img, sx = isoX(p.u, p.v) - cx - img.ox, sy = isoY(p.u, p.v) - cy - img.oy;
+      if (!inView(sx, sy, img.width, img.height)) continue;
+      list.push({ fp: p.fp, box: [sx, sy, sx + img.width, sy + img.height], draw: () => {
+        if (p.frames.length > 1) g.drawImage(this.shadow, Math.round(sx + img.ox - this.shadow.ox), Math.round(sy + img.oy - this.shadow.oy));
+        g.drawImage(img, Math.round(sx), Math.round(sy));
+        if (p.kind === 'fontaine') {
+          g.fillStyle = '#e0f4ff';
+          const fx = Math.round(sx + img.ox), fy = Math.round(sy + img.oy - 21);
+          for (let i = 0; i < 6; i++) { const a = t * 2.4 + i * 1.05, r = ((t * 9 + i * 3) % 9); g.fillRect(fx + Math.round(Math.cos(a) * r), fy + Math.round(r * r * 0.12 - r * 0.4) + 4, 1, 1); }
+        }
+      } });
+    }
+    const ents = [...this.npcs, this.player];
+    for (const e of ents) {
+      const sx = isoX(e.x, e.y) - cx, sy = isoY(e.x, e.y) - cy;
+      if (!inView(sx - ANCHOR_X, sy - ANCHOR_Y, FRAME_W, FRAME_H)) continue;
+      list.push({ fp: [e.x - 3, e.x + 3, e.y - 3, e.y + 3], box: [sx - ANCHOR_X, sy - ANCHOR_Y, sx - ANCHOR_X + FRAME_W, sy - ANCHOR_Y + FRAME_H], draw: () => this.drawOmbi(g, e), e });
+    }
+    for (const c of this.coins) {
+      const sx = isoX(c.x, c.y) - cx, sy = isoY(c.x, c.y) - cy;
+      if (!inView(sx - 6, sy - 16, 12, 18)) continue;
+      list.push({ fp: [c.x - 2, c.x + 2, c.y - 2, c.y + 2], box: [sx - 6, sy - 16, sx + 6, sy + 2], draw: () => {
+        const img = this.coinImgs[Math.floor(t * 6 + c.x * 0.1) & 3];
+        g.fillStyle = 'rgba(10,20,18,.27)'; g.fillRect(Math.round(sx) - 2, Math.round(sy), 5, 1);
+        g.drawImage(img, Math.round(sx - img.ox), Math.round(sy - img.oy - 2 + Math.sin(t * 4 + c.x) * 1.5));
+      } });
+    }
+    for (const it of this.sortDepth(list)) it.draw();
+    // joueur caché derrière un bâtiment : sa silhouette reste visible
+    const pl = list.find(it => it.e === this.player);
+    if (pl) for (const it of list) if (it.b && behind(pl, it) && overlap(pl.box, it.box)) { this.drawOmbi(g, this.player, 0.32); break; }
+
     for (const s of this.sparks) {
       g.fillStyle = '#fff3b0';
-      const k = (0.5 - s.t) * 30;
-      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.fillRect(Math.round(s.x - cx + Math.cos(a) * k), Math.round(s.y - cy + Math.sin(a) * k), 1, 1); }
+      const k = (0.5 - s.t) * 24, X = isoX(s.x, s.y) - cx, Y = isoY(s.x, s.y) - cy - 10;
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; g.fillRect(Math.round(X + Math.cos(a) * k), Math.round(Y + Math.sin(a) * k * 0.7), 1, 1); }
     }
-    // bulles de dialogue au-dessus des habitants
-    for (const n of this.npcs) if (n.sayT > 0 && inView(n.x, n.y)) {
-      const x = Math.round(n.x - cx), y = Math.round(n.y - cy - 46);
-      g.fillStyle = '#fff'; g.fillRect(x - 5, y - 4, 11, 7); g.fillRect(x - 1, y + 3, 2, 2);
-      g.fillStyle = '#333'; for (let i = -1; i <= 1; i++) g.fillRect(x + i * 3, y - 1, 1, 1);
+    // bulles au-dessus des habitants qui parlent
+    for (const n of this.npcs) if (n.sayT > 0) {
+      const x = Math.round(isoX(n.x, n.y) - cx), y = Math.round(isoY(n.x, n.y) - cy - 40);
+      if (x < -10 || y < -10 || x > this.vw + 10 || y > this.vh + 10) continue;
+      g.fillStyle = '#1a1a22'; g.fillRect(x - 6, y - 5, 13, 9); g.fillRect(x - 1, y + 4, 3, 2);
+      g.fillStyle = '#fffaea'; g.fillRect(x - 5, y - 4, 11, 7); g.fillRect(x, y + 3, 1, 2);
+      g.fillStyle = '#1a1a22'; for (let i = -1; i <= 1; i++) g.fillRect(x + i * 3, y - 1, 1, 1);
     }
-    // indicateur "action" près de L'Atelier
+    // indicateur « action » devant L'Atelier
     for (const b of W.buildings) if (b.kind === 'atelier') {
-      const dx = b.doorTile[0] * TILE + 8, dy = b.doorTile[1] * TILE + 4;
-      if ((dx - this.player.x) ** 2 + (dy - this.player.y) ** 2 < 40 * 40) {
-        const y = dy - cy - 30 + Math.sin(t * 5) * 2;
-        g.fillStyle = '#7b4cc9'; g.fillRect(dx - cx - 4, y - 5, 9, 9); g.fillStyle = '#fff'; g.fillRect(dx - cx - 1, y - 3, 3, 1); g.fillRect(dx - cx, y - 3, 1, 5);
+      const du = b.doorTile[0] * TILE + 8, dv = b.doorTile[1] * TILE + 4;
+      if ((du - this.player.x) ** 2 + (dv - this.player.y) ** 2 < 40 * 40) {
+        const x = Math.round(isoX(du, dv) - cx), y = Math.round(isoY(du, dv) - cy - 34 + Math.sin(t * 5) * 2);
+        g.fillStyle = '#2e1a3e'; g.fillRect(x - 5, y - 6, 11, 11);
+        g.fillStyle = '#8f66ae'; g.fillRect(x - 4, y - 5, 9, 9);
+        g.fillStyle = '#fffaea'; g.fillRect(x - 1, y - 3, 3, 1); g.fillRect(x, y - 3, 1, 5);
       }
     }
     this.renderLighting(g);
   }
 
+  // Tri de profondeur : ordre topologique entre objets qui se chevauchent à l'écran.
+  sortDepth(list) {
+    const n = list.length, adj = Array.from({ length: n }, () => []);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (!overlap(list[i].box, list[j].box)) continue;
+      if (behind(list[i], list[j])) adj[j].push(i); else adj[i].push(j);
+    }
+    const out = [], state = new Uint8Array(n);
+    const visit = (i) => {
+      if (state[i]) return;
+      state[i] = 1;
+      for (const k of adj[i]) visit(k);
+      out.push(list[i]);
+    };
+    // d'abord du fond vers l'avant, pour un ordre stable
+    const order = [...list.keys()].sort((a, b) => (list[a].fp[0] + list[a].fp[2]) - (list[b].fp[0] + list[b].fp[2]));
+    for (const i of order) visit(i);
+    return out;
+  }
+
   renderLighting(g) {
-    // nuit : 0.0-0.22 et 0.8-1 ; crépuscule entre deux
     const tt = this.time;
     let dark = 0;
     if (tt < 0.2 || tt > 0.85) dark = 1;
@@ -361,27 +452,31 @@ export class Game {
     const warm = tt > 0.7 && tt < 0.85 ? 1 - Math.abs(tt - 0.78) / 0.07 : 0;
     g.save();
     g.globalCompositeOperation = 'multiply';
-    const r = Math.round(255 - dark * 175 + warm * 40), gg = Math.round(255 - dark * 165), b = Math.round(255 - dark * 95);
+    const r = Math.round(255 - dark * 180 + warm * 45), gg = Math.round(255 - dark * 165 - warm * 20), b = Math.round(255 - dark * 90 - warm * 60);
     g.fillStyle = `rgb(${Math.min(255, r)},${gg},${b})`;
     g.fillRect(0, 0, this.vw, this.vh);
     g.globalCompositeOperation = 'lighter';
     const cx = this.cam.x, cy = this.cam.y;
-    for (const L of this.world.lights) {
-      const x = L.x - cx, y = L.y - cy;
-      if (x < -40 || y < -40 || x > this.vw + 40 || y > this.vh + 40) continue;
-      if (L.win) { g.fillStyle = `rgba(255,200,90,${0.55 * dark})`; continue; }
-      const grd = g.createRadialGradient(x, y + 22, 2, x, y + 22, L.r);
-      grd.addColorStop(0, `rgba(255,200,120,${0.45 * dark})`); grd.addColorStop(1, 'rgba(255,200,120,0)');
-      g.fillStyle = grd; g.fillRect(x - L.r, y + 22 - L.r, L.r * 2, L.r * 2);
-      g.fillStyle = `rgba(255,240,180,${0.9 * dark})`; g.fillRect(x - 2, y + 3, 4, 2);
+    // fenêtres, vitrines et phares rallumés
+    g.globalAlpha = 0.85 * dark;
+    for (const bd of this.world.buildings) if (bd.glow) {
+      const sx = isoX(bd.u, bd.v) - cx - bd.glow.ox, sy = isoY(bd.u, bd.v) - cy - bd.glow.oy;
+      if (sx > this.vw || sy > this.vh || sx + bd.glow.width < 0 || sy + bd.glow.height < 0) continue;
+      g.drawImage(bd.glow, Math.round(sx), Math.round(sy));
     }
-    // fenêtres allumées
-    for (const bd of this.world.buildings) {
-      const top = bd.py - bd.sprite.height;
-      if (bd.px - cx > this.vw || bd.px + bd.w * 16 - cx < 0 || top - cy > this.vh || bd.py - cy < 0) continue;
-      for (const w of bd.windows) {
-        g.fillStyle = `rgba(255,190,80,${0.75 * dark})`;
-        g.fillRect(bd.px + w[0] - cx, top + w[1] - cy, w[2], w[3]);
+    for (const p of this.world.props) { const gl = p.frames[0].glow; if (gl) {
+      const sx = isoX(p.u, p.v) - cx - gl.ox, sy = isoY(p.u, p.v) - cy - gl.oy;
+      if (sx > this.vw || sy > this.vh || sx + gl.width < 0 || sy + gl.height < 0) continue;
+      g.drawImage(gl, Math.round(sx), Math.round(sy));
+    } }
+    g.globalAlpha = 1;
+    // flaques de lumière des lampadaires : ellipses pleines en paliers (pas de flou)
+    for (const L of this.world.lights) {
+      const x = Math.round(isoX(L.u, L.v) - cx), y = Math.round(isoY(L.u, L.v) - cy);
+      if (x < -50 || y < -40 || x > this.vw + 50 || y > this.vh + 40) continue;
+      for (const [rx, a] of [[26, 0.10], [18, 0.12], [10, 0.14]]) {
+        g.fillStyle = `rgba(255,190,110,${a * dark})`;
+        g.beginPath(); g.ellipse(x, y, rx, rx / 2, 0, 0, Math.PI * 2); g.fill();
       }
     }
     g.restore();

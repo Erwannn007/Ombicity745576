@@ -26,3 +26,22 @@ export function drawPixelText(ctx, str, x, y, color) {
     if (accent) ctx.fillRect(x + i * 4 + 1, y - 2, 1, 1);
   }
 }
+
+// Masque d'un texte (pour peindre une enseigne directement sur une façade en volume) :
+// renvoie { w, h: 5, at(x, y) } avec x, y en pixels de police.
+export function glyphMask(str) {
+  str = str.toUpperCase();
+  const w = textWidth(str);
+  return {
+    w, h: 5,
+    at(x, y) {
+      if (x < 0 || y < 0 || x >= w || y >= 5) return false;
+      const i = Math.floor(x / 4), k = x % 4;
+      if (k === 3) return false;
+      let ch = str[i];
+      if (ACC[ch]) ch = ACC[ch];
+      const g = G[ch] || G[' '];
+      return g[y * 3 + k] === '1';
+    },
+  };
+}

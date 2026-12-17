@@ -69,3 +69,21 @@ export function shade(hex, f) {
   const [h, s, l] = rgbToHsl(hexToRgb(hex));
   return hslToRgb([h, s, Math.max(0, Math.min(1, l * f))]);
 }
+
+// Rampe 4 tons dans l'esprit du guide de style : [ombre froide, sombre, base, lumière chaude].
+const R4 = new Map();
+export function rampOf(hex) {
+  let r = R4.get(hex);
+  if (r) return r;
+  const [h, s, l] = rgbToHsl(hexToRgb(hex));
+  const warm = h < 50 || h > 330;
+  const gray = s < 0.12;
+  const toward = (a, t, k) => { let d = ((t - a + 540) % 360) - 180; return a + Math.sign(d) * Math.min(Math.abs(d), k); };
+  const light = hslToRgb([gray ? h : toward(h, 55, warm ? 6 : 10), Math.min(1, s * 1.02), Math.min(0.97, l + 0.12 + (1 - l) * 0.08)]);
+  const base = hexToRgb(hex);
+  const dark = hslToRgb([gray ? toward(h, 230, 20) : toward(h, 235, warm ? 5 : 10), gray ? Math.max(s, 0.08) : s * 0.95, Math.max(0.06, l - 0.15)]);
+  const shadow = hslToRgb([gray ? toward(h, 235, 30) : toward(h, 240, warm ? 10 : 22), gray ? Math.max(s, 0.12) : s * 0.85, Math.max(0.04, l * 0.42)]);
+  r = [shadow, dark, base, light];
+  R4.set(hex, r);
+  return r;
+}

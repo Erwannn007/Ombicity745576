@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><body style="background:#7fb069;margin:0">
+<canvas id="c" style="image-rendering:pixelated"></canvas>
+<script type="module">
+import { renderFigureFrame, FRAME_W, FRAME_H, randomConfig, DEFAULT_CONFIG, HAIRS, BEARDS, HATS } from '../src/figure.js';
+const Q=new URLSearchParams(location.search); const S = +(Q.get('s')||4), ROWOFF=+(Q.get('r')||0), NR=+(Q.get('n')||99), c = document.getElementById('c'), x = c.getContext('2d');
+const rows = [];
+rows.push(DEFAULT_CONFIG);
+const hairs = Object.keys(HAIRS), beards = Object.keys(BEARDS), hats = Object.keys(HATS);
+for (let i = 0; i < 16; i++) rows.push({ ...randomConfig(), hair: hairs[i % hairs.length], beard: beards[i % beards.length], hat: i < 12 ? hats[i] : 'aucun' });
+c.width = FRAME_W * 8 * S; c.height = FRAME_H * rows.length * S / 2 + 10;
+const t0 = performance.now();
+const off = document.createElement('canvas'); off.width = FRAME_W; off.height = FRAME_H;
+const ox = off.getContext('2d');
+x.imageSmoothingEnabled = false;
+rows.slice(ROWOFF, ROWOFF+NR).forEach((cfg, r) => { for (let d = 0; d < 8; d++) {
+  ox.putImageData(renderFigureFrame(cfg, d, r % 3 === 2 ? 'walk' : 'idle', r % 3 === 2 ? 1 : 0), 0, 0);
+  const col = r % 2 === 0 ? d : d; const sx = (d + (r % 2) * 0) ;
+  x.drawImage(off, (d) * FRAME_W * S / 2 + (r % 2) * FRAME_W * 4 * S / 2 * 0, Math.floor(r) * FRAME_H * S / 2, FRAME_W * S / 2, FRAME_H * S / 2);
+}});
+document.title = 'ms ' + Math.round(performance.now() - t0);
+</script>

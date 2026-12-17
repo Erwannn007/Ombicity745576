@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ombicity">
+<meta name="theme-color" content="#2a2440">
+<meta name="robots" content="noindex, nofollow">
+<title>Ombicity</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="stick-zone"></div>
+<div id="stick-base"><div id="stick"></div></div>
+
+<div id="hud"></div>
+<button id="btn-menu" aria-label="Menu">☰</button>
+<button id="btn-act" aria-label="Action">A</button>
+<div id="toast"></div>
+<div id="bubble"></div>
+
+<div id="menu" class="panel">
+  <div class="box">
+    <h2>Ombicity</h2>
+    <button data-a="creer">🎨 Créer mon Ombi</button>
+    <button data-a="collection">🧸 Ma collection</button>
+    <button data-a="plein">⛶ Plein écran</button>
+    <button data-a="fermer">▶ Reprendre</button>
+    <p class="help">Joystick : moitié gauche de l'écran · Bouton A : parler / entrer<br>Clavier : flèches ou ZQSD, E pour agir, Maj pour courir</p>
+  </div>
+</div>
+
+<div id="creator" class="panel">
+  <div class="box wide">
+    <div class="left">
+      <div class="stage"><canvas></canvas></div>
+      <div class="rot">
+        <button class="rotl">⟲</button><span class="dirlbl">S</span><button class="rotr">⟳</button>
+        <button class="walk">🚶</button>
+      </div>
+      <div class="actions">
+        <button class="rnd">🎲 Au hasard</button>
+        <button class="save">🧸 Garder</button>
+      </div>
+      <div class="actions">
+        <button class="cancel">Annuler</button>
+        <button class="ok">✔ Valider</button>
+      </div>
+    </div>
+    <div class="right">
+      <div class="tabs"></div>
+      <div class="opts"></div>
+    </div>
+  </div>
+</div>
+
+<div id="collection" class="panel">
+  <div class="box wide">
+    <h2>Ma collection <button class="close">✕</button></h2>
+    <div class="grid"></div>
+  </div>
+</div>
+
+<div id="rotate">📱↻<br>Tourne ton téléphone</div>
+
+<script type="module">
+import { Game } from './src/game.js';
+window.game = new Game(document.getElementById('game'));
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

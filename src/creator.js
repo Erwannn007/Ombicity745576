@@ -77,13 +77,13 @@ export class Creator {
   }
   // vignette d'arme : la figurine de profil, cadrée sur l'arme (ou sur la main vide)
   weaponThumb(cfg, key) {
-    const D = DENSITY, S = 22 * D, row = 2;
+    const D = DENSITY, S = 24 * D, row = 2;
     const tmp = document.createElement('canvas'); tmp.width = FRAME_W + 2 * PAD; tmp.height = FRAME_H;
     const sh = getSheet(cfg); sh.ensure();
     drawArmed(tmp.getContext('2d'), sh, key, row, 0, PAD, 0);
     const hd = handOf(row, 0), wf = key && weaponFrame(key, row, 0);
     let cx = PAD + (hd ? hd.cx : ANCHOR_X), cy = hd ? hd.cy : ANCHOR_Y - 50 * D;
-    if (wf) { cx = (cx + PAD + wf.x + wf.canvas.width / 2) / 2; cy = (cy + wf.y + wf.canvas.height / 2) / 2; }
+    if (wf) { cx = cx * 0.3 + (PAD + wf.x + wf.canvas.width / 2) * 0.7; cy = (cy + wf.y + wf.canvas.height / 2) / 2; }
     const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
     cv.getContext('2d').drawImage(tmp, Math.round(cx - S / 2), Math.round(cy - S / 2), S, S, 0, 0, S, S);
     return cv;

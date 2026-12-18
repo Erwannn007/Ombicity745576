@@ -49,7 +49,7 @@ function pistol() {
     obb('grip', -1.85, -6, -15 * Math.PI / 180, 2.3, 5.2, 1.5, 'checker'), // crosse quadrillée, penchée vers l'arrière
   ];
   // canon vers le sol quand on ne vise pas ; l'arme suit un peu le balancement du bras
-  return { parts, grip: [-1.85, -6], pitch: -70, swing: 0.35, scale: 1.35 };
+  return { parts, grip: [-1.85, -6], pitch: -70, swing: 0.35, yaw: 15, yawFrontBack: 15, scale: 1.35 };
 }
 function sword() {
   const tip0 = 42, tip1 = 48, w = 2.5, th = 0.7, k = w / (tip1 - tip0), n = Math.hypot(k, 1);
@@ -62,7 +62,9 @@ function sword() {
     { k: 'poly', mat: 'blade', planes: [[[-1, 0, 0], -tip0], [[0, 0, 1], th], [[0, 0, -1], th], [[k / n, 1 / n, 0], (w + k * tip0) / n], [[k / n, -1 / n, 0], (w + k * tip0) / n]],
       pts: [[tip0, w, th], [tip0, -w, th], [tip0, w, -th], [tip0, -w, -th], [tip1, 0, th], [tip1, 0, -th]] },
   ];
-  return { parts, grip: [-5.6, 0], pitch: -45, swing: 0.6, scale: 1, fullerEnd: tip0 - 6, faceCamera: true };
+  // tenue comme le jouet : bien droite vers l'avant, perpendiculaire au bras, sans suivre le balancement ;
+  // de face et de dos on l'écarte un peu du corps (sinon elle pointe droit sur la caméra et disparaît)
+  return { parts, grip: [-5.6, 0], pitch: 0, swing: 0, yaw: 0, yawFrontBack: 18, scale: 1, fullerEnd: tip0 - 6, faceCamera: true };
 }
 const MODELS = { pistolet: pistol(), epee: sword() };
 
@@ -254,7 +256,7 @@ export function weaponFrame(key, row, col) {
   const sx = fy, sy = -fx; // côté de l'arme (horizontal)
   let side = Math.abs(sx) > 0.3 ? Math.sign(sx) * Math.sign(hd.cx - hd.bodyX || 1) : Math.sign(sy) || 1;
   if (row === 2 || row === 6) side = Math.sign(sy); // de profil : main côté caméra
-  const yaw = 15 * Math.PI / 180, hx = fx * Math.cos(yaw) + sx * side * Math.sin(yaw), hy = fy * Math.cos(yaw) + sy * side * Math.sin(yaw);
+  const yaw = (row === 0 || row === 4 ? model.yawFrontBack : model.yaw) * Math.PI / 180, hx = fx * Math.cos(yaw) + sx * side * Math.sin(yaw), hy = fy * Math.cos(yaw) + sy * side * Math.sin(yaw);
   const img = render(model, [hx, hy], model.pitch + swing * 180 / Math.PI * model.swing);
   const toCanvas = d => { const c = document.createElement('canvas'); c.width = img.w; c.height = img.h; c.getContext('2d').putImageData(new ImageData(d, img.w, img.h), 0, 0); return c; };
   f = { canvas: toCanvas(img.data), front: img.fdata && !BEHIND[row] ? toCanvas(img.fdata) : null, x: Math.round(hd.cx - img.ox + 0.5), y: Math.round(hd.cy - img.oy + 0.5), behind: BEHIND[row] };

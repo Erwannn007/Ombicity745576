@@ -20,7 +20,7 @@ jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinais
   la ville (`density` du manifeste). Le petit format (`creator-state.json`, sans `--hd`) n'est plus chargé par le jeu.
   (`src/figure.js` = l'ancien Ombi en volumes, encore utilisé pour l'icône et `tools/preview.html`.)
 - Armes (onglet Arme du créateur) : `src/weapons.js` dessine en code un pistolet (gris clair, crosse quadrillée, canon vers
-  le sol) et une épée de chevalier (lame argentée, garde et pommeau dorés), petits modèles 3D rendus pour chaque direction et
+  le sol) et une épée de chevalier (lame argentée, garde et pommeau dorés, tenue bien droite vers l'avant comme le jouet), petits modèles 3D rendus pour chaque direction et
   chaque image de marche, posés dans la main repérée sur la base ; le poing est repassé sur la poignée.
   Labo : `tools/sprites/weapons-lab.html` (serveur local), planche 8 directions × marche.
 - `src/world.js` : plan de la ville ; `src/sprites.js` : sol isométrique, bâtiments, décor et véhicules en volumes.

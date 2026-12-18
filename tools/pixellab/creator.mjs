@@ -126,7 +126,13 @@ async function build() {
     if (im.w !== cw || im.h !== chh) throw new Error(`taille différente ${im.w}x${im.h} ≠ ${cw}x${chh}`);
     for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) if (im.data[(y * im.w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
+  // boîte symétrique autour du centre du canevas (pour pouvoir retourner une direction en miroir)
+  x0 = Math.min(x0, cw - 1 - x1); x1 = cw - 1 - x0;
   const W = x1 - x0 + 1, H = y1 - y0 + 1;
+  // Grand format : la référence était de 3/4, donc les vues PixelLab sont décalées d'un demi-cran à droite.
+  // Ligne du jeu -> [direction source, miroir] : bas = vraie face (« south-east »), bas-droite = 3/4 (« east »),
+  // droite = profil gauche retourné.
+  const ROWS = HD ? [[1, 0], [2, 0], [6, 1], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0]] : DIRS.map((_, i) => [i, 0]);
   // Pied : bas des pieds de la base au repos, face sud, centre horizontal du canevas
   const s0 = bare[0][0]; let foot = 0;
   for (let y = 0; y < s0.h; y++) for (let x = 0; x < s0.w; x++) if (s0.data[(y * s0.w + x) * 4 + 3] > 0) foot = y;
@@ -134,9 +140,9 @@ async function build() {
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
   const writeSheet = (L, file, pick) => {
     const buf = new Uint8ClampedArray(W * cols * H * 8 * 4);
-    L.forEach((fr, di) => { for (let c = 0; c < cols; c++) { const im = fr[c]; if (!im) continue;
+    ROWS.forEach(([src, flip], di) => { const fr = L[src]; for (let c = 0; c < cols; c++) { const im = fr[c]; if (!im) continue;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const s = ((y + y0) * im.w + x + x0) * 4; if (!im.data[s + 3]) continue;
+        const s = ((y + y0) * im.w + (flip ? W - 1 - x : x) + x0) * 4; if (!im.data[s + 3]) continue;
         if (pick && !pick(im.data, s, x + x0, y + y0)) continue;
         const d = ((di * H + y) * W * cols + c * W + x) * 4;
         buf[d] = im.data[s]; buf[d + 1] = im.data[s + 1]; buf[d + 2] = im.data[s + 2]; buf[d + 3] = im.data[s + 3];

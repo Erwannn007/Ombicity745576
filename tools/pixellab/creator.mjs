@@ -110,31 +110,12 @@ async function build() {
     if (key) byKey[key] = loadLayer(path.join(tmp, it.folder));
   }
   const bare = loadLayer(path.join(tmp, 'bare'));
-  // Sprints (grand format) : images de la base seule, ajoutées après la marche. Les calques n'en ont pas :
-  // cheveux, barbes et chapeaux y sont recopiés depuis le repos et suivent la tête (voir plus bas).
-  const sprints = [];
-  if (state.sprints) {
-    const ch = await api('GET', C);
-    const walkLen = Math.min(...bare.map(f => f.length));
-    for (const fr of bare) fr.length = walkLen;
-    for (const [key, gid] of Object.entries(state.sprints)) {
-      const a = ch.animations.find(x => x.animation_group_id === gid);
-      if (!a || a.directions.length < 8) { console.warn(`⚠ sprint ${key} incomplet`); continue; }
-      const imgs = {};
-      for (const d of a.directions) imgs[d.direction] = await Promise.all(d.frames.map(async u => decodePNG(Buffer.from(await (await fetch(u)).arrayBuffer()))));
-      // les 2 premières images partent de la pose debout : la boucle de course commence après
-      const n = Math.min(...Object.values(imgs).map(f => f.length)), skip = n > 4 ? 2 : 0, count = n - skip;
-      DIRS.forEach((d, i) => bare[i].push(...imgs[d].slice(skip, skip + count)));
-      sprints.push({ key, start: walkLen + sprints.reduce((t, s) => t + s.count, 0), count });
-    }
-  }
   // Repos et marche n'ont pas le même canevas (la marche a plus de place) : on recentre tout sur le plus grand
   const MAXS = Math.max(...[bare, ...Object.values(byKey)].flat(2).filter(Boolean).map(im => Math.max(im.w, im.h)));
   for (const L of [bare, ...Object.values(byKey)]) for (const fr of L) fr.forEach((im, k) => { if (im && (im.w !== MAXS || im.h !== MAXS)) fr[k] = padTo(im, MAXS); });
-  const nSprint = sprints.reduce((t, s) => t + s.count, 0);
-  const nWalk = Math.min(...bare.map(f => f.length - 1)) - nSprint;
+  const nWalk = Math.min(...bare.map(f => f.length - 1));
   if (nWalk < 1) console.warn('⚠ pas de marche dans l\'export');
-  const cols = 1 + nWalk + nSprint;
+  const cols = 1 + nWalk;
 
   // Toutes les images ont la même taille de canevas : on cherche la boîte commune
   const all = [bare, ...Object.values(byKey)];
@@ -166,47 +147,18 @@ async function build() {
         const d = ((di * H + y) * W * cols + c * W + x) * 4;
         buf[d] = im.data[s]; buf[d + 1] = im.data[s + 1]; buf[d + 2] = im.data[s + 2]; buf[d + 3] = im.data[s + 3];
       } } });
-    return buf;
+    fs.writeFileSync(path.join(OUT, file), encodePNG(buf, W * cols, H * 8));
   };
-  const save = (buf, file) => fs.writeFileSync(path.join(OUT, file), encodePNG(buf, W * cols, H * 8));
-  const baseBuf = writeSheet(bare, 'base.png'); save(baseBuf, 'base.png');
-  // Position de la tête (haut du crâne, centre) dans chaque case, d'après la peau du haut de la figurine
-  const SW = W * cols;
-  const headOf = (row, col) => {
-    let top = 1e9;
-    const skin = (x, y) => { const i = ((row * H + y) * SW + col * W + x) * 4, r = baseBuf[i], g = baseBuf[i + 1], b = baseBuf[i + 2];
-      return baseBuf[i + 3] > 127 && r >= 140 && r - b >= 50 && g - b < 60; };
-    let tx = 0;
-    for (let y = 0; y < H && top > 1e8; y++) for (let x = 0; x < W; x++) if (skin(x, y)) { top = y; tx = x; break; }
-    if (top > 1e8) return [W / 2, 0];
-    // seulement la tache de peau reliée au sommet du crâne (pas une main levée à la même hauteur)
-    const seen = new Set([top * W + tx]), st = [[tx, top]]; let sx = 0, n = 0;
-    while (st.length) { const [x, y] = st.pop(); if (y < top + 18) { sx += x; n++; }
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = ny * W + nx;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H || ny > top + 40 || seen.has(k) || !skin(nx, ny)) continue; seen.add(k); st.push([nx, ny]); } }
-    return [n ? sx / n : tx, top];
-  };
-  const headOff = sprints.length ? ROWS.map((_, row) => { const [hx, hy] = headOf(row, 0); return Array.from({ length: nSprint }, (_, k) => { const [x, y] = headOf(row, 1 + nWalk + k); return [Math.round(x - hx), y - hy]; }); }) : null;
-  const HEAD_CATS = ['hair', 'beard', 'hat', 'extra'];
-  const shiftHead = buf => { for (let row = 0; row < 8; row++) for (let k = 0; k < nSprint; k++) {
-    const [dx, dy] = headOff[row][k], c = 1 + nWalk + k;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const s = ((row * H + y) * SW + x) * 4; if (!buf[s + 3]) continue;
-      const tx = x + dx, ty = y + dy; if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-      const d = ((row * H + ty) * SW + c * W + tx) * 4; buf[d] = buf[s]; buf[d + 1] = buf[s + 1]; buf[d + 2] = buf[s + 2]; buf[d + 3] = buf[s + 3];
-    } } };
+  writeSheet(bare, 'base.png');
   const layers = [];
   for (const it of catalog.items) {
     if (!byKey[it.key]) continue;
     // nettoyage : retire les petits îlots (≤ 2 px) laissés par la découpe
     for (const fr of byKey[it.key]) for (const im of fr) if (im) despeckle(im);
-    const buf = writeSheet(byKey[it.key]);
-    if (headOff && HEAD_CATS.includes(it.cat)) shiftHead(buf);
-    save(buf, it.key + '.png');
+    writeSheet(byKey[it.key], it.key + '.png');
     layers.push({ key: it.key, cat: it.cat, name: it.name });
   }
-  const manifest = { version: Date.now(), density: HD ? 3 : 1, cell: { w: W, h: H }, cols, walk: nWalk,
-    sprints: sprints.map(s => ({ key: s.key, start: s.start, count: s.count })), anchor: { x: cw / 2 - x0, y: foot - y0 + 1 }, dirs: DIRS, layers };
+  const manifest = { version: Date.now(), density: HD ? 3 : 1, cell: { w: W, h: H }, cols, walk: nWalk, anchor: { x: cw / 2 - x0, y: foot - y0 + 1 }, dirs: DIRS, layers };
   fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1));
   console.log(`✓ ${layers.length} calques + base, cellule ${W}×${H}, ${cols} colonnes → ${path.relative(ROOT, OUT)}/`);
 }

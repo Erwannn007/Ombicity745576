@@ -1,5 +1,5 @@
 // Atelier des Ombis : créateur de personnage (calques PixelLab), aperçu qui tourne dans les 8 directions
-import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol, DENSITY, SPRINTS } from './ombis.js';
+import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol, DENSITY } from './ombis.js';
 
 // zone de vignette : 'head' (tête et chapeau) ou 'body' (buste)
 const TABS = [
@@ -26,9 +26,6 @@ const TABS = [
     { key: 'pants', label: 'Pantalon', colors: CLOTH_COLORS },
     { key: 'shoes', label: 'Chaussures', colors: SHOE_COLORS },
   ] },
-  { id: 'sprint', label: 'Sprint', rows: [
-    { key: 'sprint', label: 'Style de sprint', sprint: true },
-  ] },
 ];
 
 export class Creator {
@@ -45,8 +42,7 @@ export class Creator {
     this.el.querySelector('.rnd').onclick = () => { this.cfg = randomConfig(); this.renderPanel(); };
     this.el.querySelector('.rotl').onclick = () => { this.autoRot = false; this.dir = (this.dir + 1) % 8; };
     this.el.querySelector('.rotr').onclick = () => { this.autoRot = false; this.dir = (this.dir + 7) % 8; };
-    // aperçu : debout -> marche -> sprint -> debout
-    this.el.querySelector('.walk').onclick = () => { this.walk = !this.walk ? true : this.walk === true && SPRINTS.length ? 'sprint' : false; };
+    this.el.querySelector('.walk').onclick = () => { this.walk = !this.walk; };
     this.el.querySelector('.save').onclick = () => {
       const name = prompt('Nom de ce Ombi ?', `Ombi ${this.game.save.collection.length + 1}`);
       if (!name) return;
@@ -97,16 +93,6 @@ export class Creator {
           s.onclick = () => this.set(row.key, c);
           wrap.appendChild(s);
         }
-      } else if (row.sprint) {
-        // vignettes animées : chaque style court dans sa case
-        for (const sp of SPRINTS) {
-          const s = document.createElement('button'); s.className = this.cfg.sprint === sp.key ? 'sel' : '';
-          const cv = document.createElement('canvas'); cv.width = FRAME_W; cv.height = FRAME_H; cv.className = 'run';
-          cv.dataset.sprint = sp.key; s.appendChild(cv);
-          const l = document.createElement('span'); l.textContent = sp.name; s.appendChild(l);
-          s.onclick = () => { this.walk = 'sprint'; this.set('sprint', sp.key); };
-          wrap.appendChild(s);
-        }
       } else {
         for (const o of [{ key: '', name: NONE[row.cat] }, ...CATALOG[row.cat]]) {
           const s = document.createElement('button'); s.className = (this.cfg[row.key] || '') === o.key ? 'sel' : '';
@@ -123,17 +109,11 @@ export class Creator {
   tick(dt) {
     this.t += dt;
     if (this.autoRot && Math.floor(this.t / 0.9) !== this.lastRot) { this.lastRot = Math.floor(this.t / 0.9); this.dir = this.lastRot % 8; }
-    const col = frameCol(!!this.walk, this.t, this.walk === 'sprint' && this.cfg.sprint);
+    const col = frameCol(this.walk, this.t);
     if (this.preview.width !== FRAME_W) { this.preview.width = FRAME_W; this.preview.height = FRAME_H; }
     this.sheet.ensure();
     this.pctx.clearRect(0, 0, FRAME_W, FRAME_H);
     this.pctx.drawImage(this.sheet.canvas, col * FRAME_W, this.dir * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
     this.el.querySelector('.dirlbl').textContent = DIRS[this.dir];
-    // vignettes de sprint animées (vue de profil)
-    for (const cv of this.el.querySelectorAll('canvas.run')) {
-      const c = frameCol(true, this.t, cv.dataset.sprint), g = cv.getContext('2d');
-      g.clearRect(0, 0, cv.width, cv.height);
-      g.drawImage(this.sheet.canvas, c * FRAME_W, 2 * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
-    }
   }
 }

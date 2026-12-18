@@ -252,8 +252,7 @@ export class Game {
     const { x: ix, y: iy } = this.input.vector();
     const mag = Math.hypot(ix, iy);
     if (mag > 0.15 && !this.paused) {
-      const sp = p.speed * Math.min(1, mag) * (this.input.run ? 1.9 : 1);
-      p.sprinting = this.input.run;
+      const sp = p.speed * Math.min(1, mag) * (this.input.run ? 1.6 : 1);
       // le joystick est dans le plan caméra : droite écran = (+u, -v), haut écran = (-u, -v)
       let du = (iy + ix) / 2, dv = (iy - ix) / 2;
       const dl = Math.hypot(du, dv) || 1; du /= dl; dv /= dl;
@@ -261,7 +260,7 @@ export class Game {
       p.dir = DIR_FROM_VEC(ix, iy);
       p.moving = true;
       p.t += dt * sp / 56;
-    } else { p.moving = false; p.sprinting = false; p.t += dt; }
+    } else { p.moving = false; p.t += dt; }
 
     for (const n of this.npcs) {
       n.ai.t -= dt; n.sayT -= dt;
@@ -305,7 +304,7 @@ export class Game {
     const sx = Math.round(isoX(e.x, e.y) - this.cam.x), sy = Math.round(isoY(e.x, e.y) - this.cam.y);
     if (alpha === 1) g.drawImage(this.shadow, sx - this.shadow.ox, sy - this.shadow.oy);
     if (alpha !== 1) g.globalAlpha = alpha;
-    const col = frameCol(e.moving, e.t, e.sprinting && e.cfg.sprint), D = this.D;
+    const col = frameCol(e.moving, e.t), D = this.D;
     e.sheet.ensure();
     // pixels fins : on dessine la figurine 1:1 dans le canevas (sans l'agrandissement de la ville)
     const hx = Math.round((isoX(e.x, e.y) - this.cam.x) * D), hy = Math.round((isoY(e.x, e.y) - this.cam.y) * D);

@@ -1,5 +1,8 @@
 // Atelier des Ombis : créateur de personnage (calques PixelLab), aperçu qui tourne dans les 8 directions
 import { CATALOG, NONE, SKINS, HAIR_COLORS, CLOTH_COLORS, SHOE_COLORS, getSheet, randomConfig, normalize, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, DIRS, frameCol, DENSITY } from './ombis.js';
+import { WEAPONS, drawArmed, handOf, weaponFrame } from './weapons.js';
+
+const PAD = 32; // marge de l'aperçu de chaque côté : l'épée dépasse de la case
 
 // zone de vignette : 'head' (tête et chapeau) ou 'body' (buste)
 const TABS = [
@@ -25,6 +28,9 @@ const TABS = [
     { key: 'shirt', label: 'Veste', colors: CLOTH_COLORS },
     { key: 'pants', label: 'Pantalon', colors: CLOTH_COLORS },
     { key: 'shoes', label: 'Chaussures', colors: SHOE_COLORS },
+  ] },
+  { id: 'arme', label: 'Arme', rows: [
+    { key: 'weapon', label: 'Arme', weapons: true },
   ] },
 ];
 
@@ -69,6 +75,19 @@ export class Creator {
     cv.getContext('2d').drawImage(sh.canvas, sx, d * FRAME_H + y0, W, H, 0, y0 - sy, W, H);
     return cv;
   }
+  // vignette d'arme : la figurine de profil, cadrée sur l'arme (ou sur la main vide)
+  weaponThumb(cfg, key) {
+    const D = DENSITY, S = 22 * D, row = 2;
+    const tmp = document.createElement('canvas'); tmp.width = FRAME_W + 2 * PAD; tmp.height = FRAME_H;
+    const sh = getSheet(cfg); sh.ensure();
+    drawArmed(tmp.getContext('2d'), sh, key, row, 0, PAD, 0);
+    const hd = handOf(row, 0), wf = key && weaponFrame(key, row, 0);
+    let cx = PAD + (hd ? hd.cx : ANCHOR_X), cy = hd ? hd.cy : ANCHOR_Y - 50 * D;
+    if (wf) { cx = (cx + PAD + wf.x + wf.canvas.width / 2) / 2; cy = (cy + wf.y + wf.canvas.height / 2) / 2; }
+    const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+    cv.getContext('2d').drawImage(tmp, Math.round(cx - S / 2), Math.round(cy - S / 2), S, S, 0, 0, S, S);
+    return cv;
+  }
   renderPanel() {
     const tabs = this.el.querySelector('.tabs');
     tabs.innerHTML = '';
@@ -93,6 +112,14 @@ export class Creator {
           s.onclick = () => this.set(row.key, c);
           wrap.appendChild(s);
         }
+      } else if (row.weapons) {
+        for (const o of [{ key: '', name: 'Aucune' }, ...WEAPONS]) {
+          const s = document.createElement('button'); s.className = (this.cfg.weapon || '') === o.key ? 'sel' : '';
+          s.appendChild(this.weaponThumb(this.cfg, o.key));
+          const l = document.createElement('span'); l.textContent = o.name; s.appendChild(l);
+          s.onclick = () => this.set('weapon', o.key);
+          wrap.appendChild(s);
+        }
       } else {
         for (const o of [{ key: '', name: NONE[row.cat] }, ...CATALOG[row.cat]]) {
           const s = document.createElement('button'); s.className = (this.cfg[row.key] || '') === o.key ? 'sel' : '';
@@ -110,10 +137,10 @@ export class Creator {
     this.t += dt;
     if (this.autoRot && Math.floor(this.t / 0.9) !== this.lastRot) { this.lastRot = Math.floor(this.t / 0.9); this.dir = this.lastRot % 8; }
     const col = frameCol(this.walk, this.t);
-    if (this.preview.width !== FRAME_W) { this.preview.width = FRAME_W; this.preview.height = FRAME_H; }
+    if (this.preview.width !== FRAME_W + 2 * PAD) { this.preview.width = FRAME_W + 2 * PAD; this.preview.height = FRAME_H; }
     this.sheet.ensure();
-    this.pctx.clearRect(0, 0, FRAME_W, FRAME_H);
-    this.pctx.drawImage(this.sheet.canvas, col * FRAME_W, this.dir * FRAME_H, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
+    this.pctx.clearRect(0, 0, this.preview.width, FRAME_H);
+    drawArmed(this.pctx, this.sheet, this.cfg.weapon, this.dir, col, PAD, 0);
     this.el.querySelector('.dirlbl').textContent = DIRS[this.dir];
   }
 }

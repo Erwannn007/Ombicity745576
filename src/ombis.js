@@ -1,6 +1,8 @@
 // Ombis dessinés par PixelLab : une base (8 directions × repos + marche) et des calques d'équipement
 // alignés au pixel (cheveux, barbes, chapeaux, hauts…), empilés et recolorés ici.
 // Les planches sont produites par tools/pixellab/creator.mjs dans assets/ombis/.
+// L'arme tenue en main (src/weapons.js) n'est pas dans la planche : elle se dessine par-dessus (drawArmed).
+import { prepareWeapons, WEAPONS } from './weapons.js';
 
 export const DIRS = ['S', 'SE', 'E', 'NE', 'N', 'NO', 'O', 'SO'];
 export let FRAME_W = 40, FRAME_H = 48, ANCHOR_X = 20, ANCHOR_Y = 41, COLS = 7, WALK_N = 6, DENSITY = 1;
@@ -19,7 +21,7 @@ const layers = {}; // key -> { cat, data: ImageData, main: Uint8Array, lref }
 // Par défaut : le policier de l'image de référence (veste bleu marine, casquette, cheveux blonds)
 export const DEFAULT_CONFIG = {
   skin: '#fdbe9c', hair: 'court', hairColor: '#e0c060', beard: '', beardColor: '', hat: 'police', hatColor: '',
-  top: '', topColor: '', shirt: '#1f2f6e', pants: '#1f2f6e', shoes: '#2a2a33', extra: '',
+  top: '', topColor: '', shirt: '#1f2f6e', pants: '#1f2f6e', shoes: '#2a2a33', extra: '', weapon: '',
 };
 
 // Remet d'aplomb une config (anciennes sauvegardes, objets disparus du catalogue)
@@ -31,6 +33,7 @@ export function normalize(cfg) {
   if (!man) return c;
   for (const cat of ['hair', 'beard', 'hat', 'top', 'extra']) if (!has(cat, c[cat])) c[cat] = DEFAULT_CONFIG[cat];
   if (!/^#/.test(c.pants)) c.pants = DEFAULT_CONFIG.pants;
+  if (c.weapon && !WEAPONS.some(w => w.key === c.weapon)) c.weapon = '';
   return c;
 }
 
@@ -134,6 +137,7 @@ export async function loadOmbis(root = 'assets/ombis-hd/') {
   base = imageData(imgs[0]);
   const n = base.width * base.height; baseZone = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (base.data[i * 4 + 3]) baseZone[i] = zoneOf(base.data[i * 4], base.data[i * 4 + 1], base.data[i * 4 + 2]);
+  prepareWeapons(base, FRAME_W, FRAME_H, COLS); // mains qui tiendront les armes
   man.layers.forEach((l, i) => {
     if (!imgs[i + 1]) return;
     const d = imageData(imgs[i + 1]);

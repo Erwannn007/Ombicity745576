@@ -1,0 +1,31 @@
+<!DOCTYPE html><html><body style="margin:0;background:#7cb85a"><canvas id=c></canvas><script type=module>
+// Labo des armes : pour chaque arme, 8 directions × (repos + 6 images de marche), dans la main de l'Ombi.
+// ?cfg=json : une autre tenue ; ?w=pistolet|epee : une seule arme ; ?solo=1 : les armes seules, agrandies ×4.
+import { loadOmbis, getSheet, FRAME_W, FRAME_H, COLS } from '../../src/ombis.js';
+import { WEAPONS, prepareWeapons, weaponFrame, drawArmed } from '../../src/weapons.js';
+window.onerror = m => document.body.insertAdjacentHTML('beforeend', '<pre class=err>' + m + '</pre>');
+await loadOmbis('../../assets/ombis-hd/');
+const Q = new URLSearchParams(location.search);
+const cfg = Q.has('cfg') ? JSON.parse(Q.get('cfg')) : {};
+const sheet = getSheet(cfg); sheet.ensure();
+const baseImg = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = '../../assets/ombis-hd/base.png'; });
+const bc = document.createElement('canvas'); bc.width = baseImg.width; bc.height = baseImg.height;
+const bctx = bc.getContext('2d'); bctx.drawImage(baseImg, 0, 0);
+prepareWeapons(bctx.getImageData(0, 0, bc.width, bc.height), FRAME_W, FRAME_H, COLS);
+const keys = Q.has('w') ? [Q.get('w')] : WEAPONS.map(w => w.key);
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+
+if (Q.has('solo')) {
+  const Z = 4, C = 70 * Z; cv.width = C * 8; cv.height = C * keys.length; g.imageSmoothingEnabled = false;
+  keys.forEach((k, ki) => { for (let row = 0; row < 8; row++) { const wf = weaponFrame(k, row, 0); const ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.drawImage(wf.canvas, row * C + (C - wf.canvas.width * Z) / 2, ki * C + (C - wf.canvas.height * Z) / 2, wf.canvas.width * Z, wf.canvas.height * Z); } });
+} else {
+  const PX = 40, PT = 10, PB = 10, CW = FRAME_W + 2 * PX, CH = FRAME_H + PT + PB;
+  cv.width = CW * COLS * keys.length; cv.height = CH * 8;
+  const drawCell = (key, row, col, x, y) => drawArmed(g, sheet, key, row, col, x, y); // même dessin que dans le jeu
+  keys.forEach((k, ki) => { for (let row = 0; row < 8; row++) for (let col = 0; col < COLS; col++) {
+    try { drawCell(k, row, col, (ki * COLS + col) * CW + PX, row * CH + PT); }
+    catch (e) { document.body.insertAdjacentHTML('beforeend', '<pre class=err>' + k + ' ' + row + ':' + col + ' ' + e.stack + '</pre>'); }
+  } });
+}
+document.title = 'ok';
+</script></body></html>

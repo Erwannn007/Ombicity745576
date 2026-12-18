@@ -7,7 +7,8 @@ jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinais
 - **Jouer** : ouvrir la page GitHub Pages, puis sur iPhone « Partager → Sur l'écran d'accueil » pour l'avoir en plein écran.
 - **Commandes** : joystick (moitié gauche de l'écran), bouton A (parler, entrer dans L'Atelier). Clavier : flèches/ZQSD, E, Maj.
 - **Créer** : menu ☰ → Créer mon Ombi, ou bouton A devant **L'Atelier**. Peau, coiffure, barbe, chapeau, haut, t-shirt, pantalon,
-  chaussures, lunettes, chaque pièce dans la couleur qu'on veut. Collection sauvegardée dans le navigateur.
+  chaussures, lunettes, chaque pièce dans la couleur qu'on veut, et une arme en main (pistolet ou épée). Collection sauvegardée
+  dans le navigateur.
 - **But** : trouver les 75 pièces, parler aux 40 habitants, collectionner les Ombis. Cycle jour/nuit (une journée = 8 min).
 
 ## Comment c'est fait
@@ -18,6 +19,10 @@ jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinais
   descriptions dans `catalog.json`). `src/ombis.js` empile et recolore les calques ; le jeu dessine les Ombis 3× plus fin que
   la ville (`density` du manifeste). Le petit format (`creator-state.json`, sans `--hd`) n'est plus chargé par le jeu.
   (`src/figure.js` = l'ancien Ombi en volumes, encore utilisé pour l'icône et `tools/preview.html`.)
+- Armes (onglet Arme du créateur) : `src/weapons.js` dessine en code un pistolet (gris clair, crosse quadrillée, canon vers
+  le sol) et une épée de chevalier (lame argentée, garde et pommeau dorés), petits modèles 3D rendus pour chaque direction et
+  chaque image de marche, posés dans la main repérée sur la base ; le poing est repassé sur la poignée.
+  Labo : `tools/sprites/weapons-lab.html` (serveur local), planche 8 directions × marche.
 - `src/world.js` : plan de la ville ; `src/sprites.js` : sol isométrique, bâtiments, décor et véhicules en volumes.
 - Contrôle visuel : `node tools/sprites/figures.mjs` et `node tools/sprites/city.mjs` écrivent des planches PNG dans `tools/sprites/out/`.
 - `tools/pixellab/creator.mjs` : la chaîne PixelLab (identifiants dans `creator-state.json`). Pour ajouter une pièce :

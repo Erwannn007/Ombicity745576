@@ -3,6 +3,7 @@ import { getSheet, pumpSheets, FRAME_W, FRAME_H, ANCHOR_X, ANCHOR_Y, frameCol, r
 import { shadowBuffer, coinFrames } from './sprites.js';
 import { hash } from './raster.js';
 import { Creator } from './creator.js';
+import { drawArmed } from './weapons.js';
 import { Input } from './input.js';
 
 const SAVE_KEY = 'ombicity-save-v1';
@@ -93,7 +94,7 @@ export class Game {
     this.last = performance.now();
     requestAnimationFrame(t => this.loop(t));
     const Q2 = new URLSearchParams(location.search);
-    if (Q2.get('ui') === 'creator') this.creator.open(this.player.cfg, () => {});
+    if (Q2.get('ui') === 'creator') { if (Q2.get('tab')) this.creator.tab = Q2.get('tab'); this.creator.open(this.player.cfg, () => {}); }
     if (Q2.get('ui') === 'menu') this.openMenu();
   }
 
@@ -169,7 +170,7 @@ export class Game {
       const cv = document.createElement('canvas');
       cv.width = FRAME_W; cv.height = FRAME_H;
       const sheet = getSheet(it.cfg); sheet.ensure();
-      cv.getContext('2d').drawImage(sheet.canvas, 0, 0, FRAME_W, FRAME_H, 0, 0, FRAME_W, FRAME_H);
+      drawArmed(cv.getContext('2d'), sheet, it.cfg.weapon, 0, 0, 0, 0);
       card.appendChild(cv);
       const lbl = document.createElement('div'); lbl.textContent = it.name; card.appendChild(lbl);
       if (!it.me) {
@@ -309,7 +310,7 @@ export class Game {
     // pixels fins : on dessine la figurine 1:1 dans le canevas (sans l'agrandissement de la ville)
     const hx = Math.round((isoX(e.x, e.y) - this.cam.x) * D), hy = Math.round((isoY(e.x, e.y) - this.cam.y) * D);
     g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(e.sheet.canvas, col * FRAME_W, e.dir * FRAME_H, FRAME_W, FRAME_H, hx - ANCHOR_X, hy - ANCHOR_Y, FRAME_W, FRAME_H);
+    drawArmed(g, e.sheet, e.cfg.weapon, e.dir, col, hx - ANCHOR_X, hy - ANCHOR_Y); // figurine + arme en main
     g.restore();
     g.globalAlpha = 1;
   }

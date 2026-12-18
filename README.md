@@ -5,7 +5,8 @@ On se balade dans une ville avec des **Ombis**, des figurines-jouets (grosse tê
 jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinaisons.
 
 - **Jouer** : ouvrir la page GitHub Pages, puis sur iPhone « Partager → Sur l'écran d'accueil » pour l'avoir en plein écran.
-- **Commandes** : joystick (moitié gauche de l'écran), bouton A (parler, entrer dans L'Atelier). Clavier : flèches/ZQSD, E, Maj.
+- **Commandes** : joystick (moitié gauche de l'écran ; le pousser au-delà du bord = sprint), bouton A (parler, entrer dans L'Atelier).
+  Clavier : flèches/ZQSD, E, Maj (sprint). 3 styles de sprint au choix dans le créateur : Naruto run, Rush sprint, Sprint pro.
 - **Créer** : menu ☰ → Créer mon Ombi, ou bouton A devant **L'Atelier**. Peau, coiffure, barbe, chapeau, haut, t-shirt, pantalon,
   chaussures, lunettes, chaque pièce dans la couleur qu'on veut. Collection sauvegardée dans le navigateur.
 - **But** : trouver les 75 pièces, parler aux 40 habitants, collectionner les Ombis. Cycle jour/nuit (une journée = 8 min).
@@ -17,6 +18,8 @@ jambes en bloc) dessinées avec PixelLab, et on peut créer toutes les combinais
   **calques d'équipement** PixelLab alignés au pixel (cheveux, barbes, chapeaux, hauts ; liste dans `creator-state-hd.json`,
   descriptions dans `catalog.json`). `src/ombis.js` empile et recolore les calques ; le jeu dessine les Ombis 3× plus fin que
   la ville (`density` du manifeste). Le petit format (`creator-state.json`, sans `--hd`) n'est plus chargé par le jeu.
+  Sprints : `tools/pixellab/sprints.mjs` (animations de la base) ; au montage, cheveux, barbes et chapeaux sont recopiés
+  depuis la pose debout et suivent la tête, les hauts (chemise, pull, robe) n'apparaissent pas pendant le sprint.
   (`src/figure.js` = l'ancien Ombi en volumes, encore utilisé pour l'icône et `tools/preview.html`.)
 - `src/world.js` : plan de la ville ; `src/sprites.js` : sol isométrique, bâtiments, décor et véhicules en volumes.
 - Contrôle visuel : `node tools/sprites/figures.mjs` et `node tools/sprites/city.mjs` écrivent des planches PNG dans `tools/sprites/out/`.

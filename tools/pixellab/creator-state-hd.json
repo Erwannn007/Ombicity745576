@@ -34,5 +34,10 @@
     "chemise": "177fa9cf-d1eb-4ea2-a605-7911bbd3e81b",
     "pull": "94b34523-de95-4587-be59-19d3203c8ce5",
     "robe": "6e9d1a3f-daf5-4af4-8507-4e3faccccf17"
+  },
+  "sprints": {
+    "naruto": "02eca4d9-a8da-47b1-92a2-9befc780b332",
+    "rush": "69bf960d-486b-4ae7-b450-5728f4195854",
+    "pro": "aa02902f-6caa-444a-a61b-bf3e437084e6"
   }
 }

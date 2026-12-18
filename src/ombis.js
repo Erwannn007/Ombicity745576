@@ -12,6 +12,9 @@ export const SHOE_COLORS = ['#2a2a33', '#4a2e1a', '#7a4a26', '#f4f1ea', '#c83444
 
 // Catalogue rempli au chargement : cat -> [{ key, name }]
 export const CATALOG = { hair: [], beard: [], hat: [], top: [], extra: [] };
+// Styles de sprint (animations de la base, cheveux/chapeaux recopiés sur la tête)
+export const SPRINT_NAMES = { naruto: 'Naruto run', rush: 'Rush sprint', pro: 'Sprint pro' };
+export const SPRINTS = []; // [{ key, name, start, count }]
 export const NONE = { hair: 'Chauve', beard: 'Aucune', hat: 'Aucun', top: 'Veste', extra: 'Aucun' };
 let man = null, base = null, baseZone = null;
 const layers = {}; // key -> { cat, data: ImageData, main: Uint8Array, lref }
@@ -19,7 +22,7 @@ const layers = {}; // key -> { cat, data: ImageData, main: Uint8Array, lref }
 // Par défaut : le policier de l'image de référence (veste bleu marine, casquette, cheveux blonds)
 export const DEFAULT_CONFIG = {
   skin: '#fdbe9c', hair: 'court', hairColor: '#e0c060', beard: '', beardColor: '', hat: 'police', hatColor: '',
-  top: '', topColor: '', shirt: '#1f2f6e', pants: '#1f2f6e', shoes: '#2a2a33', extra: '',
+  top: '', topColor: '', shirt: '#1f2f6e', pants: '#1f2f6e', shoes: '#2a2a33', extra: '', sprint: 'naruto',
 };
 
 // Remet d'aplomb une config (anciennes sauvegardes, objets disparus du catalogue)
@@ -31,6 +34,7 @@ export function normalize(cfg) {
   if (!man) return c;
   for (const cat of ['hair', 'beard', 'hat', 'top', 'extra']) if (!has(cat, c[cat])) c[cat] = DEFAULT_CONFIG[cat];
   if (!/^#/.test(c.pants)) c.pants = DEFAULT_CONFIG.pants;
+  if (SPRINTS.length && !SPRINTS.some(sp => sp.key === c.sprint)) c.sprint = SPRINTS[0].key;
   return c;
 }
 
@@ -45,7 +49,7 @@ export function randomConfig(rng = Math.random) {
     beard: !fem && rng() < 0.4 && CATALOG.beard.length ? pick(keys('beard')) : '', beardColor: '',
     hat: rng() < 0.3 && CATALOG.hat.length ? pick(keys('hat')) : '', hatColor: rng() < 0.6 ? '' : pick(CLOTH_COLORS),
     top: rng() < 0.2 ? '' : pick(keys('top').filter(k => fem || k !== 'robe')), topColor: rng() < 0.5 ? '' : pick(CLOTH_COLORS),
-    shirt: pick(CLOTH_COLORS), pants: pick(CLOTH_COLORS), shoes: pick(SHOE_COLORS), extra: rng() < 0.12 && CATALOG.extra.length ? pick(keys('extra')) : '',
+    shirt: pick(CLOTH_COLORS), pants: pick(CLOTH_COLORS), shoes: pick(SHOE_COLORS), sprint: SPRINTS.length ? pick(SPRINTS).key : '', extra: rng() < 0.12 && CATALOG.extra.length ? pick(keys('extra')) : '',
   };
 }
 
@@ -129,6 +133,7 @@ export async function loadOmbis(root = 'assets/ombis-hd/') {
   } catch (e) { console.warn('Ombis PixelLab absents', e); return false; }
   FRAME_W = man.cell.w; FRAME_H = man.cell.h; ANCHOR_X = Math.round(man.anchor.x); ANCHOR_Y = man.anchor.y; COLS = man.cols; WALK_N = man.walk; DENSITY = man.density || 1;
   if (DENSITY > 1) ZONE_REF = ZONE_REF_HD;
+  for (const sp of man.sprints || []) SPRINTS.push({ ...sp, name: SPRINT_NAMES[sp.key] || sp.key });
   const v = '?v=' + man.version;
   const imgs = await Promise.all([loadImg(root + 'base.png' + v), ...man.layers.map(l => loadImg(root + l.key + '.png' + v).catch(() => null))]);
   base = imageData(imgs[0]);
@@ -221,4 +226,8 @@ export function pumpSheets(budgetMs = 4) {
   for (const s of cache.values()) { if (s.ready) continue; s.build(); if (performance.now() - t0 > budgetMs) break; }
 }
 // Colonne : 0 = repos, 1.. = marche
-export function frameCol(moving, t) { return moving && WALK_N ? 1 + (Math.floor(t * 9) % WALK_N) : 0; }
+export function frameCol(moving, t, sprint) {
+  const sp = sprint && moving && SPRINTS.find(s => s.key === sprint);
+  if (sp) return sp.start + (Math.floor(t * 13) % sp.count);
+  return moving && WALK_N ? 1 + (Math.floor(t * 9) % WALK_N) : 0;
+}

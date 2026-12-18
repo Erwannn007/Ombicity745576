@@ -29,7 +29,7 @@ export class Input {
       const max = 48, d = Math.hypot(dx, dy);
       if (d > max) { dx = dx / d * max; dy = dy / d * max; }
       this.stick.x = dx / max; this.stick.y = dy / max;
-      this.run = d > max * 1.6;
+      this.run = d > max * 1.35; // pousser le joystick au-delà du bord = sprint
       knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     });
     const end = e => {

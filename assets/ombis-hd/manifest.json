@@ -1,14 +1,31 @@
 {
- "version": 1797553653376,
+ "version": 1797555074544,
  "density": 3,
  "cell": {
-  "w": 120,
-  "h": 176
+  "w": 152,
+  "h": 177
  },
- "cols": 7,
+ "cols": 19,
  "walk": 6,
+ "sprints": [
+  {
+   "key": "naruto",
+   "start": 7,
+   "count": 4
+  },
+  {
+   "key": "rush",
+   "start": 11,
+   "count": 4
+  },
+  {
+   "key": "pro",
+   "start": 15,
+   "count": 4
+  }
+ ],
  "anchor": {
-  "x": 60,
+  "x": 76,
   "y": 172
  },
  "dirs": [
